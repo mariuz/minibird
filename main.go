@@ -47,8 +47,9 @@ FIREBIRD_PORT, FIREBIRD_DATABASE, ISC_USER, ISC_PASSWORD, MINIBIRD_CLIENT_LIB.
 func main() {
 	code, err := runMain(os.Args[1:])
 	if err != nil {
-		var exit *exec.ExitError
-		if !errors.As(err, &exit) {
+		// A program minibird ran has already said why it failed; anything
+		// else, including a wrapped program failure, is reported here.
+		if _, plain := err.(*exec.ExitError); !plain {
 			fmt.Fprintln(os.Stderr, "minibird:", err)
 		}
 		if code == 0 {
