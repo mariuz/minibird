@@ -65,7 +65,7 @@ func (db *DB) Alias() string {
 // OpenDB opens the database at path. With create, a missing database is
 // created (an empty database file unless withData is false, for restores).
 func OpenDB(path string, create, withData bool) (*DB, error) {
-	abs, err := filepath.Abs(path)
+	abs, err := realPath(path)
 	if err != nil {
 		return nil, err
 	}
@@ -90,6 +90,25 @@ func OpenDB(path string, create, withData bool) (*DB, error) {
 		return nil, fmt.Errorf("%s: %w, and the directory is not empty", path, errNotDB)
 	}
 	return db, db.initialize(withData)
+}
+
+// realPath is path made absolute with symbolic links resolved (also in the
+// parent of a directory still to be created). Firebird resolves them in the
+// paths of its config files, so ours must match: on macOS /tmp and /var are
+// links to /private/...
+func realPath(path string) (string, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil || runtime.GOOS == "windows" {
+		return abs, err
+	}
+	if real, err := filepath.EvalSymlinks(abs); err == nil {
+		return real, nil
+	}
+	parent, err := filepath.EvalSymlinks(filepath.Dir(abs))
+	if err != nil {
+		return abs, nil
+	}
+	return filepath.Join(parent, filepath.Base(abs)), nil
 }
 
 func (db *DB) initialize(withData bool) error {

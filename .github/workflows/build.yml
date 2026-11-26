@@ -55,21 +55,6 @@ jobs:
           ./"$OUT" version
       - name: Test
         run: tests/e2e.sh "./$OUT"
-      - name: Diagnose a macOS failure
-        if: failure() && runner.os == 'macOS'
-        run: |
-          set +e
-          export MINIBIRD_CACHE="$PWD/diag-cache"
-          ./"$OUT" init diag.fbdb
-          RT="$(ls -d "$MINIBIRD_CACHE"/*/ | head -1)"
-          ls -la "$RT" "$RT/bin" "$RT/lib"
-          codesign -dv "$RT/bin/isql" 2>&1
-          otool -L "$RT/bin/isql" "$RT/lib/libfbclient.dylib"
-          echo "create database '$PWD/diag.fdb'; select 1 from rdb\$database;" | FIREBIRD="$RT" ISC_USER=SYSDBA DYLD_PRINT_LIBRARIES=1 "$RT/bin/isql" -q 2>&1 | tail -40
-          echo "isql exit ${PIPESTATUS[1]}"
-          echo "create database '$PWD/diag2.fdb';" | FIREBIRD="$RT" ISC_USER=SYSDBA DYLD_LIBRARY_PATH="$RT/lib" "$RT/bin/isql" -q 2>&1 | tail -20
-          echo "isql with DYLD_LIBRARY_PATH exit ${PIPESTATUS[1]}"
-          log show --last 2m --predicate 'process == "isql" OR eventMessage CONTAINS "isql"' 2>/dev/null | tail -20
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.OUT }}

@@ -40,6 +40,13 @@ func runtimeDir() (string, error) {
 		}
 		base = filepath.Join(cache, "minibird")
 	}
+	if err := os.MkdirAll(base, 0o755); err != nil {
+		return "", err
+	}
+	base, err := realPath(base)
+	if err != nil {
+		return "", err
+	}
 	dir := filepath.Join(base, firebirdVersion+"-"+runtimeSum[:12])
 	if _, err := os.Stat(filepath.Join(dir, ".complete")); err == nil {
 		return dir, nil
