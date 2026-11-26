@@ -1,5 +1,5 @@
 ARCH    ?= x64
-VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+VERSION ?= v$(shell cat VERSION)
 
 .PHONY: build runtime test clean
 
