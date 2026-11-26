@@ -51,7 +51,7 @@ jobs:
       - name: Build
         run: |
           scripts/fetch-runtime.sh ${{ matrix.target }}
-          CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=v$(cat VERSION)" -o "$OUT" .
+          CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w -X main.version=v$(cat VERSION)" -o "$OUT" .
           ./"$OUT" version
       - name: Test
         run: tests/e2e.sh "./$OUT"
