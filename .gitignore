@@ -1,0 +1,7 @@
+/minibird
+/build/
+/runtime/runtime.tar.zst
+/runtime/runtime.tar.zst.sha256
+/runtime/VERSION
+*.fbdb/
+*.fbk

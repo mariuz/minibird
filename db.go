@@ -1,0 +1,357 @@
+package main
+
+import (
+	"bytes"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"syscall"
+)
+
+// Config is a database's minibird.json.
+type Config struct {
+	Firebird string `json:"firebird"` // version that created the database
+	User     string `json:"user"`
+	Password string `json:"password"`
+	Port     int    `json:"port"` // 0: a free port each time the server starts
+	Charset  string `json:"charset"`
+}
+
+// DB is an open .fbdb directory.
+type DB struct {
+	Dir  string // absolute
+	Cfg  Config
+	rt   string // extracted runtime
+	lock *os.File
+}
+
+// ServerInfo is run/server.json, written while a server runs.
+type ServerInfo struct {
+	PID  int `json:"pid"`
+	Port int `json:"port"`
+}
+
+var errNotDB = errors.New("not a minibird database (no minibird.json)")
+
+func (db *DB) cfgPath() string    { return filepath.Join(db.Dir, "minibird.json") }
+func (db *DB) DataPath() string   { return filepath.Join(db.Dir, "data.fdb") }
+func (db *DB) secPath() string    { return filepath.Join(db.Dir, "security5.fdb") }
+func (db *DB) userConf() string   { return filepath.Join(db.Dir, "firebird.conf") }
+func (db *DB) runDir() string     { return filepath.Join(db.Dir, "run") }
+func (db *DB) rootDir() string    { return filepath.Join(db.runDir(), "root") }
+func (db *DB) serverJSON() string { return filepath.Join(db.runDir(), "server.json") }
+func (db *DB) bin(name string) string {
+	return filepath.Join(db.rt, "bin", name)
+}
+
+// Alias is the name clients use for the database on the server.
+func (db *DB) Alias() string {
+	name := strings.TrimSuffix(filepath.Base(db.Dir), filepath.Ext(db.Dir))
+	name = regexp.MustCompile(`[^A-Za-z0-9_]`).ReplaceAllString(name, "_")
+	if name == "" || (name[0] >= '0' && name[0] <= '9') {
+		name = "db_" + name
+	}
+	return name
+}
+
+// OpenDB opens the database at path. With create, a missing database is
+// created (an empty database file unless withData is false, for restores).
+func OpenDB(path string, create, withData bool) (*DB, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	rt, err := runtimeDir()
+	if err != nil {
+		return nil, err
+	}
+	db := &DB{Dir: abs, rt: rt}
+	data, err := os.ReadFile(db.cfgPath())
+	switch {
+	case err == nil:
+		if err := json.Unmarshal(data, &db.Cfg); err != nil {
+			return nil, fmt.Errorf("%s: %w", db.cfgPath(), err)
+		}
+		return db, nil
+	case !errors.Is(err, os.ErrNotExist):
+		return nil, err
+	case !create:
+		return nil, fmt.Errorf("%s: %w", path, errNotDB)
+	}
+	if entries, _ := os.ReadDir(abs); len(entries) > 0 {
+		return nil, fmt.Errorf("%s: %w, and the directory is not empty", path, errNotDB)
+	}
+	return db, db.initialize(withData)
+}
+
+func (db *DB) initialize(withData bool) error {
+	pw := make([]byte, 10)
+	if _, err := rand.Read(pw); err != nil {
+		return err
+	}
+	db.Cfg = Config{Firebird: firebirdVersion, User: "SYSDBA", Password: hex.EncodeToString(pw), Charset: "UTF8"}
+	if err := os.MkdirAll(db.Dir, 0o700); err != nil {
+		return err
+	}
+	ok := false
+	defer func() {
+		if !ok {
+			os.RemoveAll(db.Dir)
+		}
+	}()
+	if err := copyFile(filepath.Join(db.rt, "security5.fdb"), db.secPath(), 0o600); err != nil {
+		return err
+	}
+	if err := os.WriteFile(db.userConf(), []byte(userConfTemplate), 0o644); err != nil {
+		return err
+	}
+	if err := db.Lock(); err != nil {
+		return err
+	}
+	defer db.Unlock()
+	if err := db.prepareRoot(0); err != nil {
+		return err
+	}
+	// The server's user, in this database's own security database.
+	script := fmt.Sprintf("create user %s password '%s' using plugin Srp;\ncommit;\n", db.Cfg.User, db.Cfg.Password)
+	if err := db.isqlScript(db.secPath(), script); err != nil {
+		return fmt.Errorf("creating user: %w", err)
+	}
+	if withData {
+		script = fmt.Sprintf("create database '%s' default character set %s;\ncommit;\n", db.DataPath(), db.Cfg.Charset)
+		if err := db.isqlScript("", script); err != nil {
+			return fmt.Errorf("creating database: %w", err)
+		}
+	}
+	if err := db.saveConfig(); err != nil {
+		return err
+	}
+	ok = true
+	return nil
+}
+
+const userConfTemplate = `# Firebird settings for this database, read by its server and by embedded
+# connections. See https://firebirdsql.org/file/documentation/ for the list.
+# minibird sets RemoteServicePort, RemoteBindAddress, SecurityDatabase and
+# DatabaseAccess itself; settings here are read after those.
+#
+# DefaultDbCachePages = 2048
+# TempCacheLimit = 64M
+`
+
+func (db *DB) saveConfig() error {
+	data, err := json.MarshalIndent(db.Cfg, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(db.cfgPath(), append(data, '\n'), 0o600)
+}
+
+// Lock takes the database's process lock without waiting. Its holder runs
+// the server or uses the database embedded; others connect to the server.
+func (db *DB) Lock() error {
+	if err := os.MkdirAll(db.runDir(), 0o700); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(filepath.Join(db.runDir(), "minibird.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		f.Close()
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return errInUse
+		}
+		return err
+	}
+	db.lock = f
+	os.Remove(db.serverJSON()) // left by a process that died
+	return nil
+}
+
+var errInUse = errors.New("database is in use by another minibird process")
+
+func (db *DB) Unlock() {
+	if db.lock != nil {
+		db.lock.Close()
+		db.lock = nil
+	}
+}
+
+// RunningServer reports the server another minibird process runs for this
+// database, if any.
+func (db *DB) RunningServer() (*ServerInfo, error) {
+	data, err := os.ReadFile(db.serverJSON())
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var si ServerInfo
+	if err := json.Unmarshal(data, &si); err != nil {
+		return nil, err
+	}
+	return &si, nil
+}
+
+// prepareRoot writes run/root, the FIREBIRD directory of this database:
+// links to the runtime and a generated firebird.conf / databases.conf.
+// Only the lock holder calls it.
+func (db *DB) prepareRoot(port int) error {
+	root := db.rootDir()
+	for _, d := range []string{root, filepath.Join(db.runDir(), "lock"), filepath.Join(db.runDir(), "tmp")} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			return err
+		}
+	}
+	for _, name := range []string{"bin", "lib", "plugins", "intl", "tzdata", "firebird.msg", "plugins.conf"} {
+		link := filepath.Join(root, name)
+		os.Remove(link)
+		if err := os.Symlink(filepath.Join(db.rt, name), link); err != nil {
+			return err
+		}
+	}
+	if port == 0 {
+		port = 3050
+	}
+	conf := fmt.Sprintf(`# Generated by minibird at each start: edit %[1]s instead.
+RemoteServicePort = %[2]d
+RemoteBindAddress = 127.0.0.1
+SecurityDatabase = %[3]s
+DatabaseAccess = Restrict %[4]s
+ServerMode = Super
+AuthServer = Srp256, Srp
+UserManager = Srp
+include %[1]s
+`, db.userConf(), port, db.secPath(), db.Dir)
+	if err := os.WriteFile(filepath.Join(root, "firebird.conf"), []byte(conf), 0o600); err != nil {
+		return err
+	}
+	dbconf := fmt.Sprintf("%s = %s\n", db.Alias(), db.DataPath())
+	return os.WriteFile(filepath.Join(root, "databases.conf"), []byte(dbconf), 0o600)
+}
+
+// Env is the environment for Firebird's own tools.
+func (db *DB) Env() []string {
+	env := withoutVars(os.Environ(), "FIREBIRD", "FIREBIRD_LOCK", "FIREBIRD_TMP", "ISC_USER", "ISC_PASSWORD", "LD_LIBRARY_PATH")
+	ld := filepath.Join(db.rt, "lib")
+	if old := os.Getenv("LD_LIBRARY_PATH"); old != "" {
+		ld += ":" + old
+	}
+	if !utf8Locale() {
+		// isql's line reader drops non-ASCII bytes in the C locale.
+		env = append(withoutVars(env, "LC_ALL", "LC_CTYPE"), "LC_CTYPE=C.UTF-8")
+	}
+	return append(env,
+		"FIREBIRD="+db.rootDir(),
+		"FIREBIRD_LOCK="+filepath.Join(db.runDir(), "lock"),
+		"FIREBIRD_TMP="+filepath.Join(db.runDir(), "tmp"),
+		"LD_LIBRARY_PATH="+ld,
+		"ISC_USER="+db.Cfg.User,
+		"ISC_PASSWORD="+db.Cfg.Password,
+	)
+}
+
+// utf8Locale reports whether the effective character type locale is UTF-8.
+func utf8Locale() bool {
+	for _, name := range []string{"LC_ALL", "LC_CTYPE", "LANG"} {
+		if v := os.Getenv(name); v != "" {
+			v = strings.ToLower(v)
+			return strings.Contains(v, "utf-8") || strings.Contains(v, "utf8")
+		}
+	}
+	return false
+}
+
+func withoutVars(env []string, names ...string) []string {
+	out := env[:0:0]
+outer:
+	for _, kv := range env {
+		for _, n := range names {
+			if strings.HasPrefix(kv, n+"=") {
+				continue outer
+			}
+		}
+		out = append(out, kv)
+	}
+	return out
+}
+
+// Target is the connection string for Firebird's tools: the file itself when
+// this process holds the lock (embedded), else the running server.
+func (db *DB) Target() (string, error) {
+	if db.lock != nil {
+		return db.DataPath(), nil
+	}
+	si, err := db.RunningServer()
+	if err != nil {
+		return "", err
+	}
+	if si == nil {
+		return "", errInUse
+	}
+	return fmt.Sprintf("127.0.0.1/%d:%s", si.Port, db.Alias()), nil
+}
+
+// Acquire makes the database usable by this process: it takes the lock
+// (embedded use) or, when a server runs, leaves it to the server.
+func (db *DB) Acquire() error {
+	err := db.Lock()
+	if err == nil {
+		return db.prepareRoot(db.Cfg.Port)
+	}
+	if errors.Is(err, errInUse) {
+		if si, _ := db.RunningServer(); si != nil {
+			return nil
+		}
+	}
+	return err
+}
+
+// Tool runs one of Firebird's programs with this database's environment.
+func (db *DB) Tool(name string, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+	cmd := exec.Command(db.bin(name), args...)
+	cmd.Env = db.Env()
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
+	return cmd.Run()
+}
+
+// isqlScript runs an SQL script in embedded isql, connected to target if
+// it isn't empty.
+func (db *DB) isqlScript(target, script string) error {
+	args := []string{"-q", "-b", "-ch", "UTF8"}
+	if target != "" {
+		args = append(args, target)
+	}
+	var out bytes.Buffer
+	if err := db.Tool("isql", args, strings.NewReader(script), &out, &out); err != nil {
+		return fmt.Errorf("%w: %s", err, strings.TrimSpace(out.String()))
+	}
+	return nil
+}
+
+func copyFile(src, dst string, mode os.FileMode) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_EXCL, mode)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
+}

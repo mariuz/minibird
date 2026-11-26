@@ -1,0 +1,60 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    # An older distribution, so the bundled ICU and libtommath only need
+    # glibc 2.31 (Firebird's own binaries need 2.17).
+    container: debian:bullseye
+    steps:
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git make procps libtommath1 libicu67
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          make build ARCH=${{ matrix.arch }}
+          mv minibird minibird-linux-${{ matrix.arch }}
+      - name: Test
+        run: tests/e2e.sh ./minibird-linux-${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: minibird-linux-${{ matrix.arch }}
+          path: minibird-linux-${{ matrix.arch }}
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: minibird-linux-*
+          generate_release_notes: true

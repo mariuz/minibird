@@ -1,0 +1,371 @@
+// Command minibird is Firebird SQL as a single executable: a .fbdb directory
+// is a database, used embedded or through a server minibird starts for it.
+package main
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+)
+
+var version = "dev"
+
+const usage = `minibird: Firebird SQL as a single executable
+
+Usage:
+  minibird <db.fbdb> [isql options]        open an SQL shell (creates the database)
+  minibird init <db.fbdb>                  create a database
+  minibird serve [--port N] <db.fbdb>      run a server on 127.0.0.1 until Ctrl-C
+  minibird run [--port N] <db.fbdb> -- <command> [args]
+                                          run a command with a server and its
+                                          connection settings in the environment
+  minibird sql <db.fbdb> [isql options]    open an SQL shell
+  minibird schema <db.fbdb>                print the database's DDL
+  minibird backup <db.fbdb> <file.fbk>     back up with gbak
+  minibird restore [--replace] <file.fbk> <db.fbdb>
+                                          restore a gbak backup
+  minibird tool <db.fbdb> <program> [args] run gbak, gfix, gstat, nbackup, isql,
+                                          fbsvcmgr or fbtracemgr; "@db" in args
+                                          is replaced by the database
+  minibird status <db.fbdb>                show whether a server is running
+  minibird version                         show versions
+
+A database is a directory: minibird.json (settings and the SYSDBA password),
+data.fdb, its own security5.fdb and firebird.conf (your server settings).
+Without a server, commands open data.fdb directly (Firebird embedded). While
+"serve" or "run" holds the database, other minibird commands use its server.
+
+Environment for "run": DATABASE_URL, FIREBIRD_DSN, FIREBIRD_HOST,
+FIREBIRD_PORT, FIREBIRD_DATABASE, ISC_USER, ISC_PASSWORD, MINIBIRD_CLIENT_LIB.
+`
+
+func main() {
+	code, err := runMain(os.Args[1:])
+	if err != nil {
+		var exit *exec.ExitError
+		if !errors.As(err, &exit) {
+			fmt.Fprintln(os.Stderr, "minibird:", err)
+		}
+		if code == 0 {
+			code = 1
+		}
+	}
+	os.Exit(code)
+}
+
+func runMain(args []string) (int, error) {
+	if len(args) == 0 {
+		fmt.Print(usage)
+		return 2, nil
+	}
+	cmd, rest := args[0], args[1:]
+	switch cmd {
+	case "-h", "--help", "help":
+		fmt.Print(usage)
+		return 0, nil
+	case "version", "--version":
+		fmt.Printf("minibird %s, Firebird %s\n", version, firebirdVersion)
+		return 0, nil
+	case "init":
+		return cmdInit(rest)
+	case "sql":
+		return cmdSQL(rest)
+	case "serve":
+		return cmdServe(rest)
+	case "run":
+		return cmdRun(rest)
+	case "schema":
+		return cmdSchema(rest)
+	case "backup":
+		return cmdBackup(rest)
+	case "restore":
+		return cmdRestore(rest)
+	case "tool":
+		return cmdTool(rest)
+	case "status":
+		return cmdStatus(rest)
+	}
+	return cmdSQL(args)
+}
+
+func needArgs(args []string, n int, what string) error {
+	if len(args) < n {
+		return fmt.Errorf("usage: minibird %s", what)
+	}
+	return nil
+}
+
+func cmdInit(args []string) (int, error) {
+	if err := needArgs(args, 1, "init <db.fbdb>"); err != nil {
+		return 2, err
+	}
+	if _, err := os.Stat(filepath.Join(args[0], "minibird.json")); err == nil {
+		return 1, fmt.Errorf("%s already exists", args[0])
+	}
+	if _, err := OpenDB(args[0], true, true); err != nil {
+		return 1, err
+	}
+	fmt.Printf("Created %s (Firebird %s)\n", args[0], firebirdVersion)
+	return 0, nil
+}
+
+// openAcquired opens a database for a short command: embedded, or through
+// the server another minibird process runs.
+func openAcquired(path string, create bool) (*DB, string, error) {
+	db, err := OpenDB(path, create, true)
+	if err != nil {
+		return nil, "", err
+	}
+	if err := db.Acquire(); err != nil {
+		return nil, "", err
+	}
+	target, err := db.Target()
+	return db, target, err
+}
+
+func cmdSQL(args []string) (int, error) {
+	if err := needArgs(args, 1, "sql <db.fbdb> [isql options]"); err != nil {
+		return 2, err
+	}
+	db, target, err := openAcquired(args[0], true)
+	if err != nil {
+		return 1, err
+	}
+	defer db.Unlock()
+	isqlArgs := append([]string{"-ch", "UTF8", target}, args[1:]...)
+	return exitCode(db.Tool("isql", isqlArgs, os.Stdin, os.Stdout, os.Stderr))
+}
+
+func cmdSchema(args []string) (int, error) {
+	if err := needArgs(args, 1, "schema <db.fbdb>"); err != nil {
+		return 2, err
+	}
+	db, target, err := openAcquired(args[0], false)
+	if err != nil {
+		return 1, err
+	}
+	defer db.Unlock()
+	return exitCode(db.Tool("isql", []string{"-ch", "UTF8", "-x", target}, nil, os.Stdout, os.Stderr))
+}
+
+func cmdBackup(args []string) (int, error) {
+	if err := needArgs(args, 2, "backup <db.fbdb> <file.fbk>"); err != nil {
+		return 2, err
+	}
+	out, err := filepath.Abs(args[1])
+	if err != nil {
+		return 1, err
+	}
+	db, target, err := openAcquired(args[0], false)
+	if err != nil {
+		return 1, err
+	}
+	defer db.Unlock()
+	return exitCode(db.Tool("gbak", []string{"-b", "-g", target, out}, nil, os.Stdout, os.Stderr))
+}
+
+func cmdRestore(args []string) (int, error) {
+	fs := flag.NewFlagSet("restore", flag.ContinueOnError)
+	replace := fs.Bool("replace", false, "replace the database's existing data")
+	if err := fs.Parse(args); err != nil {
+		return 2, err
+	}
+	args = fs.Args()
+	if err := needArgs(args, 2, "restore [--replace] <file.fbk> <db.fbdb>"); err != nil {
+		return 2, err
+	}
+	in, err := filepath.Abs(args[0])
+	if err != nil {
+		return 1, err
+	}
+	if _, err := os.Stat(in); err != nil {
+		return 1, err
+	}
+	db, err := OpenDB(args[1], true, false)
+	if err != nil {
+		return 1, err
+	}
+	if err := db.Lock(); err != nil {
+		return 1, fmt.Errorf("%w (stop its server first)", err)
+	}
+	defer db.Unlock()
+	if err := db.prepareRoot(db.Cfg.Port); err != nil {
+		return 1, err
+	}
+	mode := "-c"
+	if _, err := os.Stat(db.DataPath()); err == nil {
+		if !*replace {
+			return 1, fmt.Errorf("%s has data; use --replace", args[1])
+		}
+		mode = "-rep"
+	}
+	return exitCode(db.Tool("gbak", []string{mode, in, db.DataPath()}, nil, os.Stdout, os.Stderr))
+}
+
+var tools = map[string]bool{"gbak": true, "gfix": true, "gstat": true, "nbackup": true,
+	"isql": true, "fbsvcmgr": true, "fbtracemgr": true}
+
+func cmdTool(args []string) (int, error) {
+	if err := needArgs(args, 2, "tool <db.fbdb> <program> [args]"); err != nil {
+		return 2, err
+	}
+	if !tools[args[1]] {
+		return 2, fmt.Errorf("unknown program %q", args[1])
+	}
+	db, target, err := openAcquired(args[0], false)
+	if err != nil {
+		return 1, err
+	}
+	defer db.Unlock()
+	toolArgs := make([]string, 0, len(args)-2)
+	for _, a := range args[2:] {
+		if a == "@db" {
+			a = target
+		}
+		toolArgs = append(toolArgs, a)
+	}
+	return exitCode(db.Tool(args[1], toolArgs, os.Stdin, os.Stdout, os.Stderr))
+}
+
+func cmdStatus(args []string) (int, error) {
+	if err := needArgs(args, 1, "status <db.fbdb>"); err != nil {
+		return 2, err
+	}
+	db, err := OpenDB(args[0], false, true)
+	if err != nil {
+		return 1, err
+	}
+	if err := db.Lock(); err == nil {
+		db.Unlock()
+		fmt.Printf("%s: no server (opened embedded by commands)\n", args[0])
+		return 0, nil
+	}
+	si, err := db.RunningServer()
+	if err != nil {
+		return 1, err
+	}
+	if si == nil {
+		fmt.Printf("%s: in use by another minibird process\n", args[0])
+		return 0, nil
+	}
+	fmt.Printf("%s: server pid %d on 127.0.0.1:%d, database alias %q\n", args[0], si.PID, si.Port, db.Alias())
+	return 0, nil
+}
+
+func parsePort(name string, args []string) (int, []string, error) {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	port := fs.Int("port", 0, "TCP port on 127.0.0.1 (default: minibird.json's, else a free one)")
+	if err := fs.Parse(args); err != nil {
+		return 0, nil, err
+	}
+	return *port, fs.Args(), nil
+}
+
+func startFor(path string, port int) (*DB, *Server, error) {
+	db, err := OpenDB(path, true, true)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := db.Lock(); err != nil {
+		return nil, nil, err
+	}
+	s, err := db.StartServer(port)
+	if err != nil {
+		db.Unlock()
+		return nil, nil, err
+	}
+	return db, s, nil
+}
+
+func cmdServe(args []string) (int, error) {
+	port, args, err := parsePort("serve", args)
+	if err != nil {
+		return 2, err
+	}
+	if err := needArgs(args, 1, "serve [--port N] <db.fbdb>"); err != nil {
+		return 2, err
+	}
+	sigs := make(chan os.Signal, 1)
+	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	db, s, err := startFor(args[0], port)
+	if err != nil {
+		return 1, err
+	}
+	defer db.Unlock()
+	fmt.Printf("Firebird %s serving %s on 127.0.0.1:%d\n", firebirdVersion, args[0], s.Port)
+	fmt.Printf("  isql:         isql -user %s -password %s 127.0.0.1/%d:%s\n", db.Cfg.User, db.Cfg.Password, s.Port, db.Alias())
+	fmt.Printf("  DATABASE_URL: firebird://%s:%s@127.0.0.1:%d/%s\n", db.Cfg.User, db.Cfg.Password, s.Port, db.Alias())
+	fmt.Println("Ctrl-C stops it.")
+	select {
+	case <-sigs:
+		fmt.Println("Stopping")
+		return 0, s.Stop()
+	case err := <-s.Done():
+		return 1, fmt.Errorf("firebird server exited: %v", err)
+	}
+}
+
+func cmdRun(args []string) (int, error) {
+	port, args, err := parsePort("run", args)
+	if err != nil {
+		return 2, err
+	}
+	if len(args) >= 2 && args[1] == "--" {
+		args = append(args[:1], args[2:]...)
+	}
+	if err := needArgs(args, 2, "run [--port N] <db.fbdb> -- <command> [args]"); err != nil {
+		return 2, err
+	}
+	sigs := make(chan os.Signal, 1)
+	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	db, s, err := startFor(args[0], port)
+	if err != nil {
+		return 1, err
+	}
+	defer db.Unlock()
+	child := exec.Command(args[1], args[2:]...)
+	child.Env = db.ClientEnv(s.Port)
+	child.Stdin, child.Stdout, child.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if err := child.Start(); err != nil {
+		s.Stop()
+		return 1, err
+	}
+	done := make(chan error, 1)
+	go func() { done <- child.Wait() }()
+	var childErr error
+wait:
+	for {
+		select {
+		case sig := <-sigs:
+			// The terminal sends Ctrl-C to the child itself; pass on others.
+			if sig != os.Interrupt {
+				child.Process.Signal(sig)
+			}
+		case childErr = <-done:
+			break wait
+		}
+	}
+	if err := s.Stop(); err != nil {
+		fmt.Fprintln(os.Stderr, "minibird:", err)
+	}
+	return exitCode(childErr)
+}
+
+func exitCode(err error) (int, error) {
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		if ws, ok := exit.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+			return 128 + int(ws.Signal()), err
+		}
+		return exit.ExitCode(), err
+	}
+	if err != nil {
+		return 1, err
+	}
+	return 0, nil
+}
