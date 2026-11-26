@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -45,13 +44,19 @@ func (db *DB) StartServer(port int) (*Server, error) {
 		return nil, err
 	}
 	defer logFile.Close()
-	cmd := exec.Command(db.bin("firebird"))
+	cmd := exec.Command(db.bin("firebird"), serverArgs...)
 	cmd.Env = db.Env()
 	cmd.Stdout, cmd.Stderr = logFile, logFile
 	// Own process group: Ctrl-C reaches minibird, which stops the server
-	// after the program it runs; the server also ends if minibird dies.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGTERM}
+	// after the program it runs; where the system allows, the server also
+	// ends if minibird dies.
+	configureServer(cmd)
 	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	if err := afterServerStart(cmd); err != nil {
+		cmd.Process.Kill()
+		cmd.Wait()
 		return nil, err
 	}
 	s := &Server{db: db, cmd: cmd, Port: port, done: make(chan error, 1)}
@@ -85,14 +90,14 @@ func (db *DB) StartServer(port int) (*Server, error) {
 // Stop shuts the server down and waits for it.
 func (s *Server) Stop() error {
 	os.Remove(s.db.serverJSON())
-	s.cmd.Process.Signal(syscall.SIGTERM)
+	askToStop(s.cmd.Process)
 	select {
 	case <-s.done:
 		return nil
-	case <-time.After(15 * time.Second):
+	case <-time.After(stopWait):
 		s.cmd.Process.Kill()
 		<-s.done
-		return fmt.Errorf("firebird server did not stop in 15 s; killed")
+		return fmt.Errorf("firebird server did not stop in %v; killed", stopWait)
 	}
 }
 
@@ -133,6 +138,6 @@ func (db *DB) ClientEnv(port int) []string {
 		"FIREBIRD_DATABASE="+alias,
 		fmt.Sprintf("FIREBIRD_DSN=127.0.0.1/%d:%s", port, alias),
 		fmt.Sprintf("DATABASE_URL=firebird://%s:%s@127.0.0.1:%d/%s", db.Cfg.User, db.Cfg.Password, port, alias),
-		"MINIBIRD_CLIENT_LIB="+filepath.Join(db.rt, "lib", "libfbclient.so.2"),
+		"MINIBIRD_CLIENT_LIB="+filepath.Join(db.rt, clientLib),
 	)
 }

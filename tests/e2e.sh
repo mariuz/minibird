@@ -3,9 +3,25 @@
 set -euo pipefail
 B="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 T="$(mktemp -d)"
-trap 'cd /; rm -rf -- "$T"' EXIT
+on_exit() {
+  code=$?
+  if [ "$code" != 0 ]; then
+    for f in $(find "$T" -name server.log 2>/dev/null); do echo "--- $f"; tail -n 40 "$f"; done
+  fi
+  cd /
+  rm -rf -- "$T"
+  exit "$code"
+}
+trap on_exit EXIT
 cd "$T"
-export MINIBIRD_CACHE="$T/cache"
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) WINDOWS=1 ;; *) WINDOWS=0 ;; esac
+# Windows programs need Windows paths in variables.
+export MINIBIRD_CACHE="$(cygpath -m "$T/cache" 2>/dev/null || echo "$T/cache")"
+servers_running() {
+  if [ "$WINDOWS" = 1 ]; then tasklist //FI "IMAGENAME eq firebird.exe" 2>/dev/null | grep -qi firebird.exe
+  else pgrep -f "$MINIBIRD_CACHE/.*/bin/firebird" >/dev/null
+  fi
+}
 
 check() { if ! grep -q -- "$2" <<<"$1"; then echo "FAIL: $3 (wanted '$2')"; echo "$1"; exit 1; fi; echo "ok: $3"; }
 
@@ -28,7 +44,7 @@ exit 7
 CHILD
 chmod +x child.sh
 set +e
-out=$("$B" run app.fbdb -- ./child.sh 2>&1)
+out=$("$B" run app.fbdb -- bash ./child.sh 2>&1)
 code=$?
 set -e
 check "$out" "url firebird://SYSDBA:" "run sets DATABASE_URL"
@@ -36,6 +52,6 @@ check "$out" "server pid" "status while running"
 check "$out" "TCPv4" "commands use the running server"
 [ "$code" = 7 ] || { echo "FAIL: run exit code $code, wanted 7"; exit 1; }
 echo "ok: run passes the exit code"
-if pgrep -f "$MINIBIRD_CACHE/.*/bin/firebird" >/dev/null; then echo "FAIL: server still running"; exit 1; fi
+if servers_running; then echo "FAIL: server still running"; exit 1; fi
 echo "ok: server stopped"
 echo "all passed"

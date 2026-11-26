@@ -12,8 +12,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
-	"syscall"
 )
 
 // Config is a database's minibird.json.
@@ -49,7 +49,7 @@ func (db *DB) runDir() string     { return filepath.Join(db.Dir, "run") }
 func (db *DB) rootDir() string    { return filepath.Join(db.runDir(), "root") }
 func (db *DB) serverJSON() string { return filepath.Join(db.runDir(), "server.json") }
 func (db *DB) bin(name string) string {
-	return filepath.Join(db.rt, "bin", name)
+	return toolPath(db.rt, name)
 }
 
 // Alias is the name clients use for the database on the server.
@@ -165,15 +165,17 @@ func (db *DB) Lock() error {
 	if err != nil {
 		return err
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err := lockFile(f); err != nil {
 		f.Close()
-		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return errInUse
-		}
 		return err
 	}
 	db.lock = f
-	os.Remove(db.serverJSON()) // left by a process that died
+	// A server.json now was left by a process that died; on systems where
+	// its server can outlive it, stop that server.
+	if si, _ := db.RunningServer(); si != nil {
+		stopStaleServer(si.PID)
+	}
+	os.Remove(db.serverJSON())
 	return nil
 }
 
@@ -213,11 +215,14 @@ func (db *DB) prepareRoot(port int) error {
 			return err
 		}
 	}
-	for _, name := range []string{"bin", "lib", "plugins", "intl", "tzdata", "firebird.msg", "plugins.conf"} {
-		link := filepath.Join(root, name)
-		os.Remove(link)
-		if err := os.Symlink(filepath.Join(db.rt, name), link); err != nil {
+	for _, name := range rootEntries {
+		src := filepath.Join(db.rt, name)
+		info, err := os.Stat(src)
+		if err != nil {
 			return err
+		}
+		if err := linkInto(src, filepath.Join(root, name), info.IsDir()); err != nil {
+			return fmt.Errorf("linking %s: %w", name, err)
 		}
 	}
 	if port == 0 {
@@ -231,8 +236,8 @@ DatabaseAccess = Restrict %[4]s
 ServerMode = Super
 AuthServer = Srp256, Srp
 UserManager = Srp
-include %[1]s
-`, db.userConf(), port, db.secPath(), db.Dir)
+%[5]sinclude %[1]s
+`, db.userConf(), port, db.secPath(), db.Dir, extraConf(db.Dir))
 	if err := os.WriteFile(filepath.Join(root, "firebird.conf"), []byte(conf), 0o600); err != nil {
 		return err
 	}
@@ -242,20 +247,20 @@ include %[1]s
 
 // Env is the environment for Firebird's own tools.
 func (db *DB) Env() []string {
-	env := withoutVars(os.Environ(), "FIREBIRD", "FIREBIRD_LOCK", "FIREBIRD_TMP", "ISC_USER", "ISC_PASSWORD", "LD_LIBRARY_PATH")
-	ld := filepath.Join(db.rt, "lib")
-	if old := os.Getenv("LD_LIBRARY_PATH"); old != "" {
-		ld += ":" + old
+	env := withoutVars(os.Environ(), "FIREBIRD", "FIREBIRD_LOCK", "FIREBIRD_TMP", "ISC_USER", "ISC_PASSWORD", libPathVar)
+	lib := filepath.Join(db.rt, libDir)
+	if old := os.Getenv(libPathVar); old != "" {
+		lib += string(os.PathListSeparator) + old
 	}
-	if !utf8Locale() {
+	if runtime.GOOS != "windows" && !utf8Locale() {
 		// isql's line reader drops non-ASCII bytes in the C locale.
-		env = append(withoutVars(env, "LC_ALL", "LC_CTYPE"), "LC_CTYPE=C.UTF-8")
+		env = append(withoutVars(env, "LC_ALL", "LC_CTYPE"), "LC_CTYPE="+utf8LocaleName)
 	}
 	return append(env,
 		"FIREBIRD="+db.rootDir(),
 		"FIREBIRD_LOCK="+filepath.Join(db.runDir(), "lock"),
 		"FIREBIRD_TMP="+filepath.Join(db.runDir(), "tmp"),
-		"LD_LIBRARY_PATH="+ld,
+		libPathVar+"="+lib,
 		"ISC_USER="+db.Cfg.User,
 		"ISC_PASSWORD="+db.Cfg.Password,
 	)
@@ -276,8 +281,10 @@ func withoutVars(env []string, names ...string) []string {
 	out := env[:0:0]
 outer:
 	for _, kv := range env {
+		name, _, _ := strings.Cut(kv, "=")
 		for _, n := range names {
-			if strings.HasPrefix(kv, n+"=") {
+			// Windows variable names ignore case (Path, PATH).
+			if name == n || (runtime.GOOS == "windows" && strings.EqualFold(name, n)) {
 				continue outer
 			}
 		}
