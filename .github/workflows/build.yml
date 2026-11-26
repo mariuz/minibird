@@ -20,14 +20,14 @@ jobs:
           - arch: arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
-    # An older distribution, so the bundled ICU and libtommath only need
-    # glibc 2.31 (Firebird's own binaries need 2.17).
-    container: debian:bullseye
+    # An older, still supported distribution, so the bundled ICU and
+    # libtommath only need glibc 2.35 (Firebird's own binaries need 2.17).
+    container: ubuntu:22.04
     steps:
       - name: Install build dependencies
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends ca-certificates curl git make procps libtommath1 libicu67
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl git make procps libtommath1 libicu70
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0

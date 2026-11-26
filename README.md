@@ -92,8 +92,8 @@ make build ARCH=arm64 # on an arm64 machine
 ```
 
 `FB_VERSION` / `FB_BUILD` select another Firebird release
-(`FB_VERSION=5.0.3 FB_BUILD=1683` by default). CI builds inside Debian 11 so
-the binary runs on glibc 2.31 or newer (Ubuntu 20.04+, Debian 11+, RHEL 9+);
+(`FB_VERSION=5.0.3 FB_BUILD=1683` by default). CI builds inside Ubuntu 22.04 so
+the binary runs on glibc 2.35 or newer (Ubuntu 22.04+, Debian 12+, RHEL 10+);
 a push to `main` whose `VERSION` is not
 tagged yet creates the tag `v<VERSION>` and a release with both binaries.
 
