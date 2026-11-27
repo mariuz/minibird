@@ -2,6 +2,14 @@
 
 Each `## vX.Y.Z` section is used as the notes of that GitHub release.
 
+## Unreleased
+
+- **Homebrew:** `brew tap mariuz/minibird https://github.com/mariuz/minibird`,
+  then `brew install mariuz/minibird/minibird`, on macOS and Linux (Intel and
+  ARM). Each release updates `Formula/minibird.rb`.
+- A Homebrew install is upgraded with `brew upgrade minibird`: `minibird update`
+  and the update notice say so, and `MINIBIRD_AUTO_UPDATE` leaves it alone.
+
 ## v0.4.0 — 2026-11-28
 
 One-line installs, and minibird can now update itself.

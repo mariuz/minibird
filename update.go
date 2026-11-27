@@ -165,8 +165,28 @@ func selfPath() (string, error) {
 	return filepath.EvalSymlinks(exe)
 }
 
+// homebrew reports whether this binary was installed by Homebrew, which
+// keeps it in its Cellar and upgrades it itself ("brew upgrade minibird").
+func homebrew() bool {
+	exe, err := selfPath()
+	return err == nil && strings.Contains(filepath.ToSlash(exe), "/Cellar/minibird/")
+}
+
+// upgradeHint is the command that installs a newer release.
+func upgradeHint() string {
+	if homebrew() {
+		return "brew upgrade minibird"
+	}
+	return "minibird update"
+}
+
+var errHomebrew = errors.New(`this minibird was installed with Homebrew: run "brew upgrade minibird"`)
+
 // installSelf replaces the running executable with release tag.
 func installSelf(ctx context.Context, tag string, log io.Writer) error {
+	if homebrew() {
+		return errHomebrew
+	}
 	exe, err := selfPath()
 	if err != nil {
 		return err
@@ -261,7 +281,7 @@ func cmdUpdate(args []string) (int, error) {
 	isNewer := newer(tag, version)
 	if *check {
 		if isNewer {
-			fmt.Printf("minibird %s is available (this is %s): run \"minibird update\"\n", tag, version)
+			fmt.Printf("minibird %s is available (this is %s): run \"%s\"\n", tag, version, upgradeHint())
 		} else {
 			fmt.Printf("minibird %s is up to date (latest release %s)\n", version, tag)
 		}
@@ -345,14 +365,14 @@ func startUpdateCheck(cmd string) (finish func()) {
 	}
 	last := loadCheck()
 	if newer(last.Latest, version) {
-		if envOn("MINIBIRD_AUTO_UPDATE") {
+		if envOn("MINIBIRD_AUTO_UPDATE") && !homebrew() {
 			if err := installSelf(context.Background(), last.Latest, os.Stderr); err != nil {
 				fmt.Fprintln(os.Stderr, "minibird: automatic update failed:", err)
 			} else {
 				fmt.Fprintln(os.Stderr, "minibird: the update applies from the next command")
 			}
 		} else if isTerminal(os.Stderr) {
-			fmt.Fprintf(os.Stderr, "minibird %s is available (this is %s): run \"minibird update\"\n", last.Latest, version)
+			fmt.Fprintf(os.Stderr, "minibird %s is available (this is %s): run \"%s\"\n", last.Latest, version, upgradeHint())
 		}
 	}
 	if time.Since(last.Checked) < checkInterval {

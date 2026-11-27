@@ -49,6 +49,19 @@ curl -fsSL https://raw.githubusercontent.com/mariuz/minibird/main/install.sh | M
 To read a script before running it, download it first:
 `curl -fsSLO https://raw.githubusercontent.com/mariuz/minibird/main/install.sh`.
 
+### Homebrew
+
+On macOS and Linux, minibird's own repository is a Homebrew tap:
+
+```bash
+brew tap mariuz/minibird https://github.com/mariuz/minibird
+brew install mariuz/minibird/minibird
+```
+
+`brew upgrade minibird` updates it. For a Homebrew install, `minibird update`
+and the update notice point you to `brew upgrade` instead of replacing the
+binary themselves.
+
 ### Manual download
 
 Or take the binary for your system from the
@@ -86,7 +99,8 @@ minibird update v0.3.0     # a given release (also to go back)
 `update` downloads the release's binary for your system, checks it against
 `SHA256SUMS`, runs it once to see that it works, and then replaces the
 `minibird` you ran (through a symlink too). It needs the rights to write that
-file: an install in `/usr/local/bin` needs `sudo minibird update`.
+file: an install in `/usr/local/bin` needs `sudo minibird update`. A Homebrew
+install is updated with `brew upgrade minibird`.
 
 Automatic updates: once a day minibird asks GitHub, in the background, which
 release is the latest: one small request to github.com, which sends nothing
@@ -217,7 +231,9 @@ On a push to `main`, the `release` job of `.github/workflows/build.yml` runs
 after all five builds and their tests (and the install script tests) pass. If the tag `v<VERSION>` doesn't
 exist yet, it creates it on that commit and publishes the GitHub Release with
 the five binaries and their `SHA256SUMS`, which the install scripts and
-`minibird update` check. If it does exist, it does nothing, so ordinary pushes to
+`minibird update` check. It then writes `Formula/minibird.rb` for that release
+(`scripts/homebrew-formula.sh`) and commits it to `main` as
+`github-actions[bot]`, so pull before your next change. If it does exist, it does nothing, so ordinary pushes to
 `main` don't release.
 
 - **A build fails:** nothing is tagged or released. Fix it and push again.
