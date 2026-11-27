@@ -2,11 +2,39 @@
 
 Each `## vX.Y.Z` section is used as the notes of that GitHub release.
 
-## Unreleased
+## v0.3.0 — 2026-11-27
 
-- Firebird 5.0.4 (build 1812) instead of 5.0.3. Databases made with 5.0.3
-  open unchanged (both use on-disk structure 13.1).
-- README: build status and latest release badges.
+minibird now embeds **Firebird 5.0.4** (build 1812), the latest 5.0 release,
+on all five platforms.
+
+### Downloads
+
+| Platform | File |
+|---|---|
+| Linux x86-64 (glibc 2.35+) | `minibird-linux-x64` |
+| Linux arm64 (glibc 2.35+) | `minibird-linux-arm64` |
+| macOS Apple Silicon (11+) | `minibird-macos-arm64` |
+| macOS Intel (11+) | `minibird-macos-x64` |
+| Windows x64 (10+) | `minibird-windows-x64.exe` |
+
+On macOS, run `xattr -d com.apple.quarantine minibird-macos-*` once after a
+browser download (the binaries aren't notarized).
+
+### Changes
+
+- Firebird 5.0.4 instead of 5.0.3. See Firebird's
+  [5.0.4 release notes](https://github.com/FirebirdSQL/firebird/releases/tag/v5.0.4)
+  for its fixes.
+- README: build status and latest release badges, and a section on
+  releasing.
+- Releases take their notes from `docs/CHANGELOG.md`.
+
+### Upgrading
+
+Databases made by earlier versions open unchanged: 5.0.3 and 5.0.4 use the
+same on-disk structure (ODS 13.1). The new binary unpacks its runtime into a
+new cache directory; the old `5.0.3.1683-*` ones (about 75 MB each) can be
+deleted.
 
 ## v0.2.0 — 2026-11-26
 
