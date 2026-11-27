@@ -24,7 +24,6 @@ cat <<FORMULA
 class Minibird < Formula
   desc "Firebird SQL as a single executable"
   homepage "https://github.com/mariuz/minibird"
-  version "$VERSION"
   license "MIT"
 
   on_macos do

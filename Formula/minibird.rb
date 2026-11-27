@@ -2,7 +2,6 @@
 class Minibird < Formula
   desc "Firebird SQL as a single executable"
   homepage "https://github.com/mariuz/minibird"
-  version "0.4.0"
   license "MIT"
 
   on_macos do
