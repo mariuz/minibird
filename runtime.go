@@ -28,10 +28,9 @@ func init() {
 	firebirdVersion = strings.TrimSpace(firebirdVersion)
 }
 
-// runtimeDir returns the directory holding the extracted Firebird files,
-// extracting the embedded archive on first use. Each archive gets its own
-// directory, so binaries of different versions don't share one.
-func runtimeDir() (string, error) {
+// cacheBase is minibird's cache directory (MINIBIRD_CACHE, or "minibird" in
+// the user cache directory), created if needed.
+func cacheBase() (string, error) {
 	base := os.Getenv("MINIBIRD_CACHE")
 	if base == "" {
 		cache, err := os.UserCacheDir()
@@ -43,7 +42,14 @@ func runtimeDir() (string, error) {
 	if err := os.MkdirAll(base, 0o755); err != nil {
 		return "", err
 	}
-	base, err := realPath(base)
+	return realPath(base)
+}
+
+// runtimeDir returns the directory holding the extracted Firebird files,
+// extracting the embedded archive on first use. Each archive gets its own
+// directory, so binaries of different versions don't share one.
+func runtimeDir() (string, error) {
+	base, err := cacheBase()
 	if err != nil {
 		return "", err
 	}

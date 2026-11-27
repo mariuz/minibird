@@ -17,7 +17,42 @@ single executable). Firebird makes this simpler: its engine runs **embedded**
 in the client tools, so most commands open the database file directly and
 need no server or virtual machine at all.
 
-## Download
+## Install
+
+**Linux and macOS** (and Windows in Git Bash):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/mariuz/minibird/main/install.sh | sh
+```
+
+**Windows** (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/mariuz/minibird/main/install.ps1 | iex
+```
+
+The scripts download the latest release's binary for your system, check it
+against the release's `SHA256SUMS`, and install it as `minibird`:
+
+- `install.sh`: in `~/.local/bin`, or `/usr/local/bin` when run as root.
+  It tells you if that folder isn't on your `PATH`.
+- `install.ps1`: in `%LOCALAPPDATA%\Programs\minibird`, which it adds to
+  your user `PATH`.
+
+Both read `MINIBIRD_INSTALL_DIR` (another folder) and `MINIBIRD_VERSION`
+(a release such as `v0.3.0` instead of the latest):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/mariuz/minibird/main/install.sh | MINIBIRD_INSTALL_DIR=/opt/bin MINIBIRD_VERSION=v0.3.0 sh
+```
+
+To read a script before running it, download it first:
+`curl -fsSLO https://raw.githubusercontent.com/mariuz/minibird/main/install.sh`.
+
+### Manual download
+
+Or take the binary for your system from the
+[releases](https://github.com/mariuz/minibird/releases) and put it anywhere:
 
 | platform | binary |
 |---|---|
@@ -25,11 +60,40 @@ need no server or virtual machine at all.
 | Linux arm64 (glibc 2.35+) | `minibird-linux-arm64` |
 | macOS Apple Silicon (11+) | `minibird-macos-arm64` |
 | macOS Intel (11+) | `minibird-macos-x64` |
-| Windows x64 (10+) | `minibird-windows-x64.exe` |
+| Windows x64 (10+; also Windows on Arm, emulated) | `minibird-windows-x64.exe` |
 
-From the [releases](https://github.com/mariuz/minibird/releases). On macOS,
-a binary downloaded with a browser is quarantined: run
+```bash
+curl -fsSLo minibird https://github.com/mariuz/minibird/releases/latest/download/minibird-linux-x64
+chmod +x minibird
+```
+
+On macOS, a binary downloaded with a browser is quarantined: run
 `xattr -d com.apple.quarantine minibird-macos-*` once (it isn't notarized).
+The install script and `minibird update` aren't affected.
+
+To uninstall, delete the binary and the cache (`~/.cache/minibird`,
+`~/Library/Caches/minibird` or `%LocalAppData%\minibird`). Your databases
+are the `.fbdb` directories, wherever you made them.
+
+## Updating
+
+```bash
+minibird update            # replace this binary with the latest release
+minibird update --check    # only say whether there is one
+minibird update v0.3.0     # a given release (also to go back)
+```
+
+`update` downloads the release's binary for your system, checks it against
+`SHA256SUMS`, runs it once to see that it works, and then replaces the
+`minibird` you ran (through a symlink too). It needs the rights to write that
+file: an install in `/usr/local/bin` needs `sudo minibird update`.
+
+Automatic updates: once a day minibird asks GitHub, in the background, which
+release is the latest: one small request to github.com, which sends nothing
+about your databases. When there is a newer one, the next command run in a terminal
+says so. With `MINIBIRD_AUTO_UPDATE=1` minibird installs it instead, taking
+effect from the following command. `MINIBIRD_NO_UPDATE_CHECK=1` turns the
+check off; builds without a release version (`dev`) never check.
 
 ## How it works
 
@@ -84,7 +148,12 @@ minibird tool <db.fbdb> <program> [args] gbak, gfix, gstat, nbackup, isql,
                                         fbsvcmgr, fbtracemgr; "@db" = the database
 minibird status <db.fbdb>
 minibird version
+minibird update [--check] [--force] [vX.Y.Z]
 ```
+
+The short form `minibird <name>` needs a name ending in `.fbdb` (or an
+existing database), so a mistyped command is an error, not a new database;
+`minibird sql <name>` takes any name.
 
 `run` gives the command these variables:
 
@@ -145,9 +214,10 @@ Releases are made by CI from `main`; nobody needs to push a tag.
    to `main`.
 
 On a push to `main`, the `release` job of `.github/workflows/build.yml` runs
-after all five builds and their tests pass. If the tag `v<VERSION>` doesn't
+after all five builds and their tests (and the install script tests) pass. If the tag `v<VERSION>` doesn't
 exist yet, it creates it on that commit and publishes the GitHub Release with
-the five binaries. If it does exist, it does nothing, so ordinary pushes to
+the five binaries and their `SHA256SUMS`, which the install scripts and
+`minibird update` check. If it does exist, it does nothing, so ordinary pushes to
 `main` don't release.
 
 - **A build fails:** nothing is tagged or released. Fix it and push again.

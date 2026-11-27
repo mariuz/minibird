@@ -54,11 +54,56 @@ jobs:
           CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w -X main.version=v$(cat VERSION)" -o "$OUT" .
           ./"$OUT" version
       - name: Test
-        run: tests/e2e.sh "./$OUT"
+        run: |
+          go test ./...
+          tests/e2e.sh "./$OUT"
+      - name: Test "minibird update"
+        # Replaces a copy of this build with the latest published release.
+        run: |
+          mkdir -p "$RUNNER_TEMP/update"
+          cp "$OUT" "$RUNNER_TEMP/update/minibird${{ matrix.exe }}"
+          cd "$RUNNER_TEMP/update"
+          ./minibird${{ matrix.exe }} update --check
+          ./minibird${{ matrix.exe }} update --force
+          ./minibird${{ matrix.exe }} version
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.OUT }}
           path: ${{ env.OUT }}
+
+  # The install scripts, against the latest published release.
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, macos-15, windows-latest]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: install.sh
+        shell: bash
+        run: |
+          export MINIBIRD_INSTALL_DIR="$RUNNER_TEMP/sh-bin"
+          sh install.sh
+          sh install.sh # again, over the installed one
+          ls "$MINIBIRD_INSTALL_DIR"
+          "$MINIBIRD_INSTALL_DIR"/minibird version
+      - name: install.ps1
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:MINIBIRD_INSTALL_DIR = Join-Path $env:RUNNER_TEMP 'ps-bin'
+          ./install.ps1
+          ./install.ps1
+          & (Join-Path $env:MINIBIRD_INSTALL_DIR 'minibird.exe') version
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: "irm | iex, as the README says"
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:MINIBIRD_INSTALL_DIR = Join-Path $env:RUNNER_TEMP 'iex-bin'
+          Get-Content -Raw ./install.ps1 | Invoke-Expression
+          & (Join-Path $env:MINIBIRD_INSTALL_DIR 'minibird.exe') version
 
   # A push to main whose VERSION isn't tagged yet creates the tag v<VERSION>
   # and its release; pushing a v* tag yourself releases that tag.
@@ -102,12 +147,17 @@ jobs:
             echo "No ${{ steps.tag.outputs.name }} section in docs/CHANGELOG.md: generated notes"
             echo "found=false" >> "$GITHUB_OUTPUT"
           fi
+      - name: Checksums
+        if: steps.tag.outputs.release == 'true'
+        run: sha256sum minibird-* | tee SHA256SUMS
       - uses: softprops/action-gh-release@v2
         if: steps.tag.outputs.release == 'true'
         with:
           tag_name: ${{ steps.tag.outputs.name }}
           target_commitish: ${{ github.sha }}
           name: minibird ${{ steps.tag.outputs.name }}
-          files: minibird-*
+          files: |
+            minibird-*
+            SHA256SUMS
           body_path: ${{ steps.notes.outputs.found == 'true' && 'notes.md' || '' }}
           generate_release_notes: ${{ steps.notes.outputs.found != 'true' }}

@@ -2,6 +2,25 @@
 
 Each `## vX.Y.Z` section is used as the notes of that GitHub release.
 
+## Unreleased
+
+- **Install scripts:** `curl -fsSL .../install.sh | sh` on Linux and macOS
+  (and Windows' Git Bash), `irm .../install.ps1 | iex` in PowerShell. They
+  pick the binary for the system, check it against `SHA256SUMS`, and install
+  it in `~/.local/bin` (`/usr/local/bin` as root) or
+  `%LOCALAPPDATA%\Programs\minibird`, added to the user `PATH`.
+  `MINIBIRD_INSTALL_DIR` and `MINIBIRD_VERSION` choose the folder and release.
+- **`minibird update`** replaces the binary with the latest release (or a given
+  one), after checking its checksum and that it runs. `--check` only reports.
+- **Update check:** once a day minibird looks up the latest release in the
+  background and, in a terminal, says when there's a newer one.
+  `MINIBIRD_AUTO_UPDATE=1` installs it instead; `MINIBIRD_NO_UPDATE_CHECK=1`
+  turns the check off.
+- Releases include `SHA256SUMS`.
+- `minibird <name>` only opens or creates a database when the name ends in
+  `.fbdb` or is already a database: a mistyped command (`minibird updat`) used
+  to create a database of that name.
+
 ## v0.3.0 — 2026-11-27
 
 minibird now embeds **Firebird 5.0.4** (build 1812), the latest 5.0 release,

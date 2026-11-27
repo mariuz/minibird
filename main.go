@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 )
 
@@ -34,18 +35,31 @@ Usage:
                                           is replaced by the database
   minibird status <db.fbdb>                show whether a server is running
   minibird version                         show versions
+  minibird update [--check] [--force] [vX.Y.Z]
+                                          replace this binary with the latest
+                                          (or the given) release
 
 A database is a directory: minibird.json (settings and the SYSDBA password),
 data.fdb, its own security5.fdb and firebird.conf (your server settings).
 Without a server, commands open data.fdb directly (Firebird embedded). While
 "serve" or "run" holds the database, other minibird commands use its server.
 
+Once a day minibird checks for a newer release in the background and says
+so; MINIBIRD_AUTO_UPDATE=1 installs it instead, MINIBIRD_NO_UPDATE_CHECK=1
+turns the check off.
+
 Environment for "run": DATABASE_URL, FIREBIRD_DSN, FIREBIRD_HOST,
 FIREBIRD_PORT, FIREBIRD_DATABASE, ISC_USER, ISC_PASSWORD, MINIBIRD_CLIENT_LIB.
 `
 
 func main() {
+	first := ""
+	if len(os.Args) > 1 {
+		first = os.Args[1]
+	}
+	finishCheck := startUpdateCheck(first)
 	code, err := runMain(os.Args[1:])
+	finishCheck()
 	if err != nil {
 		// A program minibird ran has already said why it failed; anything
 		// else, including a wrapped program failure, is reported here.
@@ -72,6 +86,8 @@ func runMain(args []string) (int, error) {
 	case "version", "--version":
 		fmt.Printf("minibird %s, Firebird %s\n", version, firebirdVersion)
 		return 0, nil
+	case "update":
+		return cmdUpdate(rest)
 	case "init":
 		return cmdInit(rest)
 	case "sql":
@@ -91,7 +107,17 @@ func runMain(args []string) (int, error) {
 	case "status":
 		return cmdStatus(rest)
 	}
-	return cmdSQL(args)
+	// The short form: "minibird app.fbdb". Anything else is a mistyped
+	// command, not a new database.
+	if strings.HasSuffix(cmd, ".fbdb") || fileExists(filepath.Join(cmd, "minibird.json")) {
+		return cmdSQL(args)
+	}
+	return 2, fmt.Errorf("unknown command %q (a database name ends in .fbdb; see \"minibird help\")", cmd)
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }
 
 func needArgs(args []string, n int, what string) error {
