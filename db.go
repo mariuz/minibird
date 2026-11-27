@@ -160,7 +160,8 @@ func (db *DB) initialize(withData bool) error {
 const userConfTemplate = `# Firebird settings for this database, read by its server and by embedded
 # connections. See https://firebirdsql.org/file/documentation/ for the list.
 # minibird sets RemoteServicePort, RemoteBindAddress, SecurityDatabase and
-# DatabaseAccess itself; settings here are read after those.
+# DatabaseAccess itself; it copies this file in after those at each start,
+# so settings here win. A relative "include" here is relative to run/root.
 #
 # DefaultDbCachePages = 2048
 # TempCacheLimit = 64M
@@ -255,8 +256,18 @@ DatabaseAccess = Restrict %[4]s
 ServerMode = Super
 AuthServer = Srp256, Srp
 UserManager = Srp
-%[5]sinclude %[1]s
-`, db.userConf(), port, db.secPath(), db.Dir, extraConf(db.Dir))
+%[5]s`, db.userConf(), port, db.secPath(), db.Dir, extraConf(db.Dir))
+	// The database's own settings are copied in after ours (so they win),
+	// not included: Firebird finds an included file by listing each
+	// directory of its path, which fails through symbolic links and on
+	// some file systems.
+	user, err := os.ReadFile(db.userConf())
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if len(user) > 0 {
+		conf += fmt.Sprintf("\n# From %s:\n%s\n", db.userConf(), user)
+	}
 	if err := os.WriteFile(filepath.Join(root, "firebird.conf"), []byte(conf), 0o600); err != nil {
 		return err
 	}

@@ -131,7 +131,7 @@ check off; builds without a release version (`dev`) never check.
   | `minibird.json` | user, generated password, fixed port (0 = any free port) |
   | `data.fdb` | the database (UTF8) |
   | `security5.fdb` | this database's own users |
-  | `firebird.conf` | your Firebird settings, included by the generated config |
+  | `firebird.conf` | your Firebird settings, copied into the generated config at each start |
   | `run/` | runtime state: generated `FIREBIRD` root, locks, server log |
 
 - Each `.fbdb` has a process lock. Its holder either opens `data.fdb`

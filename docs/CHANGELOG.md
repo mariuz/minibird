@@ -8,6 +8,10 @@ Each `## vX.Y.Z` section is used as the notes of that GitHub release.
   `brew trust mariuz/minibird` (recent Homebrew), then
   `brew install mariuz/minibird/minibird`, on macOS and Linux (Intel and
   ARM). Each release updates `Formula/minibird.rb`.
+- A database's `firebird.conf` is copied into the generated server config
+  instead of being included. Firebird finds an included file by listing each
+  directory of its path, which failed on some file systems (seen in
+  Homebrew's test directory on Linux). Settings work as before.
 - A Homebrew install is upgraded with `brew upgrade minibird`: `minibird update`
   and the update notice say so, and `MINIBIRD_AUTO_UPDATE` leaves it alone.
 
