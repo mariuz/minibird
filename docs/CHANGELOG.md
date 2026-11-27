@@ -2,6 +2,12 @@
 
 Each `## vX.Y.Z` section is used as the notes of that GitHub release.
 
+## Unreleased
+
+- Firebird 5.0.4 (build 1812) instead of 5.0.3. Databases made with 5.0.3
+  open unchanged (both use on-disk structure 13.1).
+- README: build status and latest release badges.
+
 ## v0.2.0 — 2026-11-26
 
 minibird now runs on macOS and Windows as well as Linux: one executable per

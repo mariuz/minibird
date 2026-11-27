@@ -6,13 +6,13 @@
 #
 # Usage: scripts/fetch-runtime.sh <target>
 #   targets: linux-x64 linux-arm64 macos-x64 macos-arm64 windows-x64
-# Env:   FB_VERSION (default 5.0.3), FB_BUILD (default 1683)
+# Env:   FB_VERSION (default 5.0.4), FB_BUILD (default 1812)
 set -euo pipefail
 
 TARGET="${1:-linux-x64}"
 case "$TARGET" in x64|arm64) TARGET="linux-$TARGET" ;; esac
-FB_VERSION="${FB_VERSION:-5.0.3}"
-FB_BUILD="${FB_BUILD:-1683}"
+FB_VERSION="${FB_VERSION:-5.0.4}"
+FB_BUILD="${FB_BUILD:-1812}"
 case "$TARGET" in
   linux-x64|linux-arm64) EXT=tar.gz ;;
   macos-x64|macos-arm64) EXT=pkg ;;

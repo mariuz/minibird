@@ -1,5 +1,8 @@
 # minibird
 
+[![build](https://github.com/mariuz/minibird/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/mariuz/minibird/actions/workflows/build.yml?query=branch%3Amain)
+[![release](https://img.shields.io/github/v/release/mariuz/minibird)](https://github.com/mariuz/minibird/releases/latest)
+
 Firebird SQL as a single executable. One static binary, no install, no
 system service: a `.fbdb` directory is the database.
 
@@ -30,7 +33,7 @@ a binary downloaded with a browser is quarantined: run
 
 ## How it works
 
-- The binary embeds the official Firebird 5.0.3 release for its platform,
+- The binary embeds the official Firebird 5.0.4 release for its platform,
   trimmed to the server, the tools and their plugins: 17 to 21 MB,
   zstd-compressed. The Linux release expects libtommath and ICU from the
   system, so those are bundled too; the macOS and Windows releases bring
@@ -123,7 +126,7 @@ or `7z`; Windows zips with Python. The runtime in `runtime/` is for the last
 target fetched: run `make runtime` when switching.
 
 `FB_VERSION` / `FB_BUILD` select another Firebird release
-(`FB_VERSION=5.0.3 FB_BUILD=1683` by default). CI builds and tests each
+(`FB_VERSION=5.0.4 FB_BUILD=1812` by default). CI builds and tests each
 target on its own runner (Linux inside Ubuntu 22.04, so the binaries need glibc
 2.35 or newer: Ubuntu 22.04+, Debian 12+, RHEL 10+), on every push to any
 branch and on pull requests.
@@ -135,7 +138,8 @@ Releases are made by CI from `main`; nobody needs to push a tag.
 1. Set the new version in `VERSION` (for example `0.3.0`, without the `v`).
    It is also what `minibird version` prints.
 2. Add a section for it at the top of `docs/CHANGELOG.md`, headed
-   `## v0.3.0 — <date>`. Everything up to the next `## ` heading becomes the
+   `## v0.3.0 — <date>` (or rename the `## Unreleased` section collected
+   since the last release). Everything up to the next `## ` heading becomes the
    release notes.
 3. Push to a branch first if you want to see CI pass, then push (or merge)
    to `main`.
