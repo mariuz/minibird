@@ -98,6 +98,7 @@ jobs:
           if ! command -v brew >/dev/null; then eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"; fi
           brew tap-new --no-git local/minibird
           cp Formula/minibird.rb "$(brew --repository local/minibird)/Formula/"
+          brew trust local/minibird # as users trust mariuz/minibird
           brew audit --formula local/minibird/minibird
           brew install local/minibird/minibird
           brew test local/minibird/minibird

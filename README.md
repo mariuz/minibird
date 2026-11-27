@@ -55,8 +55,12 @@ On macOS and Linux, minibird's own repository is a Homebrew tap:
 
 ```bash
 brew tap mariuz/minibird https://github.com/mariuz/minibird
+brew trust mariuz/minibird
 brew install mariuz/minibird/minibird
 ```
+
+Recent Homebrew versions only load formulae from third-party taps that you
+trust (`brew trust`); with an older one, skip that line.
 
 `brew upgrade minibird` updates it. For a Homebrew install, `minibird update`
 and the update notice point you to `brew upgrade` instead of replacing the
