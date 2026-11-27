@@ -2,24 +2,55 @@
 
 Each `## vX.Y.Z` section is used as the notes of that GitHub release.
 
-## Unreleased
+## v0.4.0 — 2026-11-28
 
-- **Install scripts:** `curl -fsSL .../install.sh | sh` on Linux and macOS
-  (and Windows' Git Bash), `irm .../install.ps1 | iex` in PowerShell. They
-  pick the binary for the system, check it against `SHA256SUMS`, and install
-  it in `~/.local/bin` (`/usr/local/bin` as root) or
-  `%LOCALAPPDATA%\Programs\minibird`, added to the user `PATH`.
-  `MINIBIRD_INSTALL_DIR` and `MINIBIRD_VERSION` choose the folder and release.
-- **`minibird update`** replaces the binary with the latest release (or a given
-  one), after checking its checksum and that it runs. `--check` only reports.
-- **Update check:** once a day minibird looks up the latest release in the
-  background and, in a terminal, says when there's a newer one.
-  `MINIBIRD_AUTO_UPDATE=1` installs it instead; `MINIBIRD_NO_UPDATE_CHECK=1`
-  turns the check off.
-- Releases include `SHA256SUMS`.
+One-line installs, and minibird can now update itself.
+
+### Install
+
+Linux and macOS (and Windows in Git Bash):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/mariuz/minibird/main/install.sh | sh
+```
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/mariuz/minibird/main/install.ps1 | iex
+```
+
+The scripts pick the binary for your system, check it against the release's
+`SHA256SUMS`, and install it as `minibird`: in `~/.local/bin` (or
+`/usr/local/bin` as root), or on Windows in `%LOCALAPPDATA%\Programs\minibird`,
+which is added to your user `PATH`. `MINIBIRD_INSTALL_DIR` and
+`MINIBIRD_VERSION` choose another folder or release.
+
+### New
+
+- **`minibird update`** replaces the binary with the latest release, or a given
+  one (`minibird update v0.4.0`). It checks the download against
+  `SHA256SUMS` and runs it once before swapping it in. `--check` only reports.
+  An install in `/usr/local/bin` needs `sudo minibird update`.
+- **Update check:** once a day minibird asks GitHub in the background which
+  release is the latest, and the next command run in a terminal says when
+  there's a newer one. `MINIBIRD_AUTO_UPDATE=1` installs it instead (taking
+  effect from the following command); `MINIBIRD_NO_UPDATE_CHECK=1` turns the
+  check off.
+- Releases include `SHA256SUMS` for all five binaries.
+
+### Changed
+
 - `minibird <name>` only opens or creates a database when the name ends in
-  `.fbdb` or is already a database: a mistyped command (`minibird updat`) used
-  to create a database of that name.
+  `.fbdb` or is already a minibird database. A mistyped command
+  (`minibird updat`) used to create a database of that name; it's now an
+  error. For a new database with another name, use `minibird sql <name>`.
+
+### Upgrading
+
+v0.3.0 and older have no `update` command, so upgrade once with the install
+script above (or download the binary again); later versions update
+themselves. Databases are unchanged, and so is the embedded Firebird 5.0.4.
 
 ## v0.3.0 — 2026-11-27
 
