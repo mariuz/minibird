@@ -1,0 +1,83 @@
+# Changelog
+
+Each `## vX.Y.Z` section is used as the notes of that GitHub release.
+
+## v0.2.0 — 2026-11-26
+
+minibird now runs on macOS and Windows as well as Linux: one executable per
+platform, each embedding the official Firebird 5.0.3 release for it.
+
+### Downloads
+
+| Platform | File |
+|---|---|
+| Linux x86-64 (glibc 2.35+) | `minibird-linux-x64` |
+| Linux arm64 (glibc 2.35+) | `minibird-linux-arm64` |
+| macOS Apple Silicon (11+) | `minibird-macos-arm64` |
+| macOS Intel (11+) | `minibird-macos-x64` |
+| Windows x64 (10+) | `minibird-windows-x64.exe` |
+
+On macOS, a binary downloaded in a browser is quarantined because it isn't
+notarized. Run this once before starting it:
+
+```bash
+xattr -d com.apple.quarantine minibird-macos-*
+```
+
+### New
+
+- **macOS builds** (Intel and Apple Silicon), from Firebird's macOS package.
+  ICU and libtommath come with it.
+- **Windows x64 build**, from Firebird's Windows zip, which brings ICU and
+  the MSVC runtime. Needs no administrator rights: the database's Firebird
+  directory links to the runtime with directory junctions.
+- On Windows each database's server gets its own `IpcName` and
+  `RemotePipeName`, so several minibird servers, or an installed Firebird,
+  don't clash.
+- The server ends with minibird on every platform: a parent-death signal on
+  Linux, a job object on Windows. On macOS, the next minibird command on that
+  database stops a server left behind by a minibird that was killed.
+- `MINIBIRD_CLIENT_LIB` names the platform's client library
+  (`libfbclient.so.2`, `libfbclient.dylib` or `fbclient.dll`).
+- Building: `make build TARGET=<os>-<arch>` cross-compiles any of the five
+  targets. `scripts/fetch-runtime.sh` unpacks the macOS `.pkg` with `pkgutil`
+  or `7z`, and the Windows `.zip` with Python.
+
+### Fixed
+
+- Databases whose path goes through a symbolic link (on macOS, anything under
+  `/tmp` or `/var`) failed to open with *Invalid include operator ... File to
+  include not found*. minibird now resolves links in database and cache paths.
+- When a Firebird tool failed inside a minibird step (for example
+  `creating user: ...`), the error message was dropped and only the exit code
+  was left. It's printed now.
+
+### Known limitations
+
+- No Windows arm64 build: Firebird 5 doesn't publish one.
+- On Windows the server is stopped with Ctrl-Break and ended if it's still
+  running after 5 s. Firebird's data files survive that, but an unfinished
+  transaction is rolled back.
+
+### Upgrading
+
+Databases made by v0.1.0 work unchanged. The new binary unpacks its runtime
+into a new cache directory, so the old one (`~/.cache/minibird/5.0.3.1683-*`,
+about 75 MB) can be deleted.
+
+## v0.1.0 — 2026-11-26
+
+First release: Firebird SQL 5.0.3 as a single executable for Linux x86-64
+and arm64.
+
+- A `.fbdb` directory is a database: `minibird.json` (user, generated
+  password, port), `data.fdb`, its own `security5.fdb` and `firebird.conf`.
+- `minibird app.fbdb` opens an SQL shell and creates the database if needed.
+  `schema`, `backup`, `restore`, `tool` (gbak, gfix, gstat, nbackup, ...) and
+  `status` work on the file directly (Firebird embedded).
+- `serve` runs a server on 127.0.0.1. `run app.fbdb -- <command>` starts one,
+  gives the command `DATABASE_URL`, `FIREBIRD_DSN`, `ISC_USER` and the rest,
+  and stops the server when the command ends. While a server runs, the other
+  commands connect through it.
+- The Firebird runtime (with libtommath and ICU) is embedded zstd-compressed
+  and unpacked to the user cache on first use.

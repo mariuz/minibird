@@ -88,6 +88,20 @@ jobs:
         if: steps.tag.outputs.release == 'true'
         with:
           merge-multiple: true
+      - name: Release notes from docs/CHANGELOG.md
+        if: steps.tag.outputs.release == 'true'
+        id: notes
+        run: |
+          # The "## <tag> ..." section, up to the next "## ".
+          awk -v tag="${{ steps.tag.outputs.name }}" '
+            /^## / { on = ($2 == tag) ; if (on) next }
+            on' docs/CHANGELOG.md > notes.md
+          if [ -s notes.md ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No ${{ steps.tag.outputs.name }} section in docs/CHANGELOG.md: generated notes"
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: softprops/action-gh-release@v2
         if: steps.tag.outputs.release == 'true'
         with:
@@ -95,4 +109,5 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: minibird ${{ steps.tag.outputs.name }}
           files: minibird-*
-          generate_release_notes: true
+          body_path: ${{ steps.notes.outputs.found == 'true' && 'notes.md' || '' }}
+          generate_release_notes: ${{ steps.notes.outputs.found != 'true' }}
