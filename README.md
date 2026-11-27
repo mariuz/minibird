@@ -232,7 +232,9 @@ Releases are made by CI from `main`; nobody needs to push a tag.
    to `main`.
 
 On a push to `main`, the `release` job of `.github/workflows/build.yml` runs
-after all five builds and their tests (and the install script tests) pass. If the tag `v<VERSION>` doesn't
+after all five builds and their tests pass. (The `install` job tests the
+install scripts and the Homebrew formula against the release already
+published, so it doesn't hold a new release back.) If the tag `v<VERSION>` doesn't
 exist yet, it creates it on that commit and publishes the GitHub Release with
 the five binaries and their `SHA256SUMS`, which the install scripts and
 `minibird update` check. It then writes `Formula/minibird.rb` for that release
