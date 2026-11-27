@@ -125,9 +125,39 @@ target fetched: run `make runtime` when switching.
 `FB_VERSION` / `FB_BUILD` select another Firebird release
 (`FB_VERSION=5.0.3 FB_BUILD=1683` by default). CI builds and tests each
 target on its own runner (Linux inside Ubuntu 22.04, so the binaries need glibc
-2.35 or newer: Ubuntu 22.04+, Debian 12+, RHEL 10+). A push to `main` whose
-`VERSION` is not tagged yet creates the tag `v<VERSION>` and a release with
-all five binaries.
+2.35 or newer: Ubuntu 22.04+, Debian 12+, RHEL 10+), on every push to any
+branch and on pull requests.
+
+## Releasing
+
+Releases are made by CI from `main`; nobody needs to push a tag.
+
+1. Set the new version in `VERSION` (for example `0.3.0`, without the `v`).
+   It is also what `minibird version` prints.
+2. Add a section for it at the top of `docs/CHANGELOG.md`, headed
+   `## v0.3.0 — <date>`. Everything up to the next `## ` heading becomes the
+   release notes.
+3. Push to a branch first if you want to see CI pass, then push (or merge)
+   to `main`.
+
+On a push to `main`, the `release` job of `.github/workflows/build.yml` runs
+after all five builds and their tests pass. If the tag `v<VERSION>` doesn't
+exist yet, it creates it on that commit and publishes the GitHub Release with
+the five binaries. If it does exist, it does nothing, so ordinary pushes to
+`main` don't release.
+
+- **A build fails:** nothing is tagged or released. Fix it and push again.
+- **No changelog section:** the release gets GitHub's generated notes (a link
+  to the commits) instead.
+- **Fixing a released version:** a tag is never moved or released twice, so
+  bump `VERSION` for the fix. To change only a release's notes, edit them on
+  its GitHub page and in `docs/CHANGELOG.md`.
+- **Pushing a `v*` tag yourself** also works: CI builds, tests and releases
+  that tag. The binaries still print the version in `VERSION`, so tag a
+  commit where the two match.
+- **A new Firebird release:** change the `FB_VERSION` / `FB_BUILD` defaults
+  in `scripts/fetch-runtime.sh` (CI uses them), then release as above.
+  Databases keep working, and users get a new runtime cache directory.
 
 ## Limits
 
