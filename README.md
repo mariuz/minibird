@@ -2,6 +2,7 @@
 
 [![build](https://github.com/mariuz/minibird/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/mariuz/minibird/actions/workflows/build.yml?query=branch%3Amain)
 [![release](https://img.shields.io/github/v/release/mariuz/minibird)](https://github.com/mariuz/minibird/releases/latest)
+[![homebrew](https://img.shields.io/badge/homebrew-mariuz%2Fminibird-FBB040?logo=homebrew&logoColor=white)](#homebrew)
 
 Firebird SQL as a single executable. One static binary, no install, no
 system service: a `.fbdb` directory is the database.
