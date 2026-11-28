@@ -5,6 +5,10 @@ on:
     branches: ['**']
     tags: ['v*']
   pull_request:
+  # Run by hand (Actions -> build -> Run workflow), for example to test the
+  # Homebrew formula the release job committed. Never releases: the release
+  # job only runs for pushes.
+  workflow_dispatch:
 
 permissions:
   contents: write

@@ -216,7 +216,8 @@ target fetched: run `make runtime` when switching.
 (`FB_VERSION=5.0.4 FB_BUILD=1812` by default). CI builds and tests each
 target on its own runner (Linux inside Ubuntu 22.04, so the binaries need glibc
 2.35 or newer: Ubuntu 22.04+, Debian 12+, RHEL 10+), on every push to any
-branch and on pull requests.
+branch and on pull requests. It can also be run by hand (*Actions → build →
+Run workflow*), which never releases.
 
 ## Releasing
 
