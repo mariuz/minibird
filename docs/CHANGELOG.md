@@ -2,18 +2,39 @@
 
 Each `## vX.Y.Z` section is used as the notes of that GitHub release.
 
-## Unreleased
+## v0.4.1 — 2026-11-28
 
-- **Homebrew:** `brew tap mariuz/minibird https://github.com/mariuz/minibird`,
-  `brew trust mariuz/minibird` (recent Homebrew), then
-  `brew install mariuz/minibird/minibird`, on macOS and Linux (Intel and
-  ARM). Each release updates `Formula/minibird.rb`.
-- A database's `firebird.conf` is copied into the generated server config
-  instead of being included. Firebird finds an included file by listing each
-  directory of its path, which failed on some file systems (seen in
-  Homebrew's test directory on Linux). Settings work as before.
-- A Homebrew install is upgraded with `brew upgrade minibird`: `minibird update`
-  and the update notice say so, and `MINIBIRD_AUTO_UPDATE` leaves it alone.
+A Homebrew tap, and a fix for databases in some directories.
+
+### Homebrew
+
+On macOS and Linux (Intel and ARM), minibird's repository is its own tap:
+
+```bash
+brew tap mariuz/minibird https://github.com/mariuz/minibird
+brew trust mariuz/minibird
+brew install mariuz/minibird/minibird
+```
+
+Recent Homebrew versions only load formulae from taps you trust; with an
+older one, skip the `brew trust` line. Upgrade with `brew upgrade minibird`:
+for a Homebrew install, `minibird update` and the update notice point you
+there, and `MINIBIRD_AUTO_UPDATE` leaves it alone. Each release updates
+`Formula/minibird.rb`.
+
+### Fixed
+
+- Creating or opening a database could fail with *Invalid include operator
+  ... File to include not found* in some directories (seen in Homebrew's
+  test directory on Linux). Firebird finds an included config file by listing
+  every directory on its path, which fails on some file systems and through
+  symbolic links. minibird now copies the database's `firebird.conf` into the
+  generated server config instead of including it. Your settings still come
+  last, so they win as before.
+
+### Upgrading
+
+`minibird update`, or the install script. Databases are unchanged.
 
 ## v0.4.0 — 2026-11-28
 
