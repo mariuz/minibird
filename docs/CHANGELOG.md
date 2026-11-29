@@ -2,6 +2,16 @@
 
 Each `## vX.Y.Z` section is used as the notes of that GitHub release.
 
+## Unreleased
+
+- **Windows:** the server now shuts down cleanly when minibird stops it. It was
+  sent Ctrl-Break, which Firebird's Windows server (run as an application)
+  doesn't react to, so it was killed after 5 s every time, rolling back open
+  transactions. minibird now closes the server's window, as Firebird expects.
+- CI: GitHub Actions on Node 24 (checkout v7, setup-go v7, upload-artifact v7,
+  download-artifact v8, action-gh-release v3); the end-to-end test fails if
+  the server has to be killed.
+
 ## v0.4.1 — 2026-11-28
 
 A Homebrew tap, and a fix for databases in some directories.

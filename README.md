@@ -260,9 +260,10 @@ the five binaries and their `SHA256SUMS`, which the install scripts and
 ## Limits
 
 - No Windows arm64 build: Firebird 5 has none.
-- On Windows the server is stopped with Ctrl-Break and, if it is still running
-  after 5 s, ended. Firebird's on-disk format survives that, but a long
-  transaction is rolled back.
+- On Windows, a server that still has clients connected when minibird stops
+  it asks for confirmation in a dialog nobody sees, so minibird ends it after
+  5 s. Firebird's on-disk format survives that, but open transactions are
+  rolled back. With no clients connected it shuts down cleanly.
 - Only one minibird process owns a database at a time, as with minipg; other
   processes reach it through the server it runs.
 - Early software. Firebird itself is mature; the wrapper is new.

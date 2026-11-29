@@ -131,10 +131,42 @@ func afterServerStart(cmd *exec.Cmd) error {
 	return windows.AssignProcessToJobObject(job, h)
 }
 
-// askToStop sends Ctrl-Break to the server's process group; Stop kills the
-// server if it is still running after stopWait.
+var procPostMessageW = windows.NewLazySystemDLL("user32.dll").NewProc("PostMessageW")
+
+const wmClose = 0x0010
+
+// askToStop closes the server's main window. Run as an application (-a),
+// Firebird's Windows server shuts down on WM_CLOSE to its "FB_Server" window
+// (src/remote/server/os/win32/window.cpp); console events don't reach it.
+// With connections still open it asks for confirmation in a dialog nobody
+// answers, so Stop kills it if it is still running after stopWait.
 func askToStop(p *os.Process) {
-	windows.GenerateConsoleCtrlEvent(windows.CTRL_BREAK_EVENT, uint32(p.Pid))
+	if n := closeServerWindows(uint32(p.Pid)); n == 0 {
+		// No window (yet): Ctrl-Break, in case the server has a console.
+		windows.GenerateConsoleCtrlEvent(windows.CTRL_BREAK_EVENT, uint32(p.Pid))
+	}
+}
+
+// closeServerWindows posts WM_CLOSE to the FB_Server windows of process pid
+// (not to its other, hidden IPC windows) and returns how many it found.
+func closeServerWindows(pid uint32) int {
+	found := 0
+	cb := windows.NewCallback(func(hwnd windows.HWND, _ uintptr) uintptr {
+		var owner uint32
+		if _, err := windows.GetWindowThreadProcessId(hwnd, &owner); err != nil || owner != pid {
+			return 1
+		}
+		var class [64]uint16
+		n, err := windows.GetClassName(hwnd, &class[0], int32(len(class)))
+		if err != nil || windows.UTF16ToString(class[:n]) != "FB_Server" {
+			return 1
+		}
+		procPostMessageW.Call(uintptr(hwnd), wmClose, 0, 0)
+		found++
+		return 1
+	})
+	windows.EnumWindows(cb, nil)
+	return found
 }
 
 // Servers end with minibird (job object): nothing is left to stop.
