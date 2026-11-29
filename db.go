@@ -172,8 +172,8 @@ const userConfTemplate = `# Firebird settings for this database, read by its ser
 # minibird copies this file into the server's configuration at each start,
 # after its own settings: RemoteServicePort, RemoteBindAddress,
 # SecurityDatabase, DatabaseAccess, ServerMode, AuthServer, UserManager (and
-# WireCrypt with --listen beyond this machine). Firebird uses the first
-# value of a setting, so those can't be changed here; everything else can.
+# WireCrypt with --listen beyond this machine). Lines here setting those are
+# left out; everything else applies.
 # A relative "include" here is relative to run/root.
 #
 # DefaultDbCachePages = 2048
@@ -282,26 +282,62 @@ ServerMode = Super
 AuthServer = Srp256, Srp
 UserManager = Srp
 %[5]s`, db.userConf(), port, db.secPath(), db.Dir, extraConf(db.Dir), listen.Bind)
-	// Firebird uses the first occurrence of a setting, so what comes before
-	// the database's own firebird.conf can't be changed there.
 	if listen.Remote {
 		conf += remoteConf
 	}
 	// The database's own settings are copied in, not included: Firebird
 	// finds an included file by listing each directory of its path, which
-	// fails through symbolic links and on some file systems.
+	// fails through symbolic links and on some file systems. Lines setting
+	// what minibird set above are left out: which of two values Firebird
+	// uses isn't reliable (the first on Linux, the last on Windows).
 	user, err := os.ReadFile(db.userConf())
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	if len(user) > 0 {
-		conf += fmt.Sprintf("\n# From %s:\n%s\n", db.userConf(), user)
+		conf += fmt.Sprintf("\n# From %s:\n%s\n", db.userConf(), withoutSettings(string(user), confKeys(conf)))
 	}
 	if err := os.WriteFile(filepath.Join(root, "firebird.conf"), []byte(conf), 0o600); err != nil {
 		return err
 	}
 	dbconf := fmt.Sprintf("%s = %s\n", db.Alias(), db.DataPath())
 	return os.WriteFile(filepath.Join(root, "databases.conf"), []byte(dbconf), 0o600)
+}
+
+// confKeys lists the settings (lower case) a Firebird config sets.
+func confKeys(conf string) map[string]bool {
+	keys := map[string]bool{}
+	for _, line := range strings.Split(conf, "\n") {
+		if k, ok := confKey(line); ok {
+			keys[k] = true
+		}
+	}
+	return keys
+}
+
+// confKey is the setting a config line sets ("Name = value"), lower case.
+func confKey(line string) (string, bool) {
+	line = strings.TrimSpace(line)
+	if line == "" || line[0] == '#' {
+		return "", false
+	}
+	name, _, ok := strings.Cut(line, "=")
+	name = strings.TrimSpace(name)
+	if !ok || name == "" || strings.ContainsAny(name, " \t") {
+		return "", false
+	}
+	return strings.ToLower(name), true
+}
+
+// withoutSettings comments out the lines of conf that set one of keys.
+func withoutSettings(conf string, keys map[string]bool) string {
+	lines := strings.Split(conf, "\n")
+	for i, line := range lines {
+		if k, ok := confKey(line); ok && keys[k] {
+			lines[i] = "# (set by minibird, left out) " + strings.TrimSpace(line)
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // Env is the environment for Firebird's own tools.

@@ -150,12 +150,14 @@ check off; builds without a release version (`dev`) never check.
   junctions and copies, which need no administrator rights). On Windows each
   server also gets its own `IpcName` / `RemotePipeName`, so it doesn't clash
   with other servers or an installed Firebird.
-- Firebird uses the first value of a setting, so your `firebird.conf` can add
-  any setting but can't change the ones minibird writes first:
+- Your `firebird.conf` can set anything except the settings minibird writes:
   `RemoteServicePort`, `RemoteBindAddress`, `SecurityDatabase`,
-  `DatabaseAccess`, `ServerMode`, `AuthServer`, `UserManager`, and `WireCrypt`
-  when the server listens beyond this machine. Use `--port`, `--listen` and
-  `minibird.json` for those.
+  `DatabaseAccess`, `ServerMode`, `AuthServer`, `UserManager` (on Windows also
+  `IpcName`, `RemotePipeName`), and `WireCrypt` when the server listens
+  beyond this machine. minibird leaves those lines out when it copies the
+  file (shown as comments in `run/root/firebird.conf`), because Firebird
+  doesn't reliably pick one of two values: the first on Linux, the last on
+  Windows. Use `--port`, `--listen` and `minibird.json` for those.
 - Stopped databases are plain directories: copy, move or archive them.
   `minibird.json` contains the password, so treat the directory as a secret.
 

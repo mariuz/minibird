@@ -64,3 +64,18 @@ func TestReadPassword(t *testing.T) {
 		}
 	}
 }
+
+func TestWithoutSettings(t *testing.T) {
+	ours := "RemoteServicePort = 3050\nWireCrypt = Required\n# Comment = no\n"
+	user := "wirecrypt=Disabled\n  RemoteServicePort = 4000\nDefaultDbCachePages = 1234\n# WireCrypt = Disabled\nnot a setting\n"
+	got := withoutSettings(user, confKeys(ours))
+	want := "# (set by minibird, left out) wirecrypt=Disabled\n" +
+		"# (set by minibird, left out) RemoteServicePort = 4000\n" +
+		"DefaultDbCachePages = 1234\n# WireCrypt = Disabled\nnot a setting\n"
+	if got != want {
+		t.Errorf("withoutSettings:\n%s\nwant:\n%s", got, want)
+	}
+	if keys := confKeys(ours); len(keys) != 2 || !keys["wirecrypt"] || !keys["remoteserviceport"] {
+		t.Errorf("confKeys = %v", keys)
+	}
+}

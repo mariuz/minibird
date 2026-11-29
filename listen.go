@@ -49,10 +49,9 @@ func fbHost(host string) string {
 	return host
 }
 
-// remoteConf comes before the database's own firebird.conf when the server
-// is reachable from other machines. Firebird uses a setting's first value,
-// so that file can't loosen it. (AuthServer is already in minibird's own
-// settings, which also come first.)
+// remoteConf is added to minibird's settings when the server is reachable
+// from other machines; the database's own firebird.conf can't change it.
+// (AuthServer is already among minibird's settings.)
 const remoteConf = `# The server listens beyond this machine: connections must be encrypted.
 WireCrypt = Required
 `

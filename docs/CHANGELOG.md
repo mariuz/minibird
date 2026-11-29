@@ -11,9 +11,14 @@ Each `## vX.Y.Z` section is used as the notes of that GitHub release.
   a server reachable from other machines, e.g. `--listen 0.0.0.0`. For any
   address but loopback, encrypted connections are required
   (`WireCrypt = Required`) and only SRP logins are accepted.
-- Docs: a database's `firebird.conf` can add settings but can't change the
-  ones minibird writes, because Firebird uses the first value of a setting.
-  (v0.4.1's notes said its settings win; they don't for those.)
+- A database's `firebird.conf` can no longer set what minibird writes itself
+  (`RemoteServicePort`, `RemoteBindAddress`, `SecurityDatabase`,
+  `DatabaseAccess`, `ServerMode`, `AuthServer`, `UserManager`, the Windows
+  IPC names, and `WireCrypt` beyond this machine): minibird leaves those lines
+  out. With both present, Firebird used minibird's on Linux and the file's on
+  Windows, so v0.4.1's "your settings come last, so they win" was wrong on
+  Linux and the outcome differed by platform. Every other setting works as
+  before.
 
 ## v0.4.2 — 2026-11-29
 
