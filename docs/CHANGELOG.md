@@ -2,15 +2,30 @@
 
 Each `## vX.Y.Z` section is used as the notes of that GitHub release.
 
-## Unreleased
+## v0.4.2 — 2026-11-29
 
-- **Windows:** the server now shuts down cleanly when minibird stops it. It was
-  sent Ctrl-Break, which Firebird's Windows server (run as an application)
-  doesn't react to, so it was killed after 5 s every time, rolling back open
-  transactions. minibird now closes the server's window, as Firebird expects.
-- CI: GitHub Actions on Node 24 (checkout v7, setup-go v7, upload-artifact v7,
-  download-artifact v8, action-gh-release v3); the end-to-end test fails if
-  the server has to be killed.
+A fix for stopping the server on Windows.
+
+### Fixed
+
+- **Windows:** the server now shuts down cleanly when minibird stops it (at the
+  end of `minibird run`, or Ctrl-C in `minibird serve`). minibird used to send
+  it Ctrl-Break, which Firebird's Windows server ignores, so it was killed
+  after 5 seconds every time: each `run` took 5 s longer and open
+  transactions were rolled back. minibird now closes the server's window,
+  Firebird's own shutdown path. A server that still has clients connected
+  asks for confirmation in a dialog nobody sees, so minibird still ends that
+  one after 5 s.
+
+### Other
+
+- CI's GitHub Actions run on Node 24, and the end-to-end test fails if the
+  server ever has to be killed.
+
+### Upgrading
+
+`minibird update`, `brew upgrade minibird`, or the install script.
+Databases are unchanged.
 
 ## v0.4.1 — 2026-11-28
 
