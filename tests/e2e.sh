@@ -63,4 +63,43 @@ if grep -q "did not stop" <<<"$out"; then echo "FAIL: the server had to be kille
 echo "ok: the server stopped cleanly"
 if servers_running; then echo "FAIL: server still running"; exit 1; fi
 echo "ok: server stopped"
+
+# passwd, with the database stopped and through a running server.
+pw() { grep -o '"password": *"[^"]*"' "$1/minibird.json" | cut -d'"' -f4; }
+old=$(pw app.fbdb)
+out=$("$B" passwd app.fbdb 2>&1) || fail "passwd"
+new=$(pw app.fbdb)
+[ -n "$new" ] && [ "$new" != "$old" ] || { echo "FAIL: passwd did not change minibird.json"; exit 1; }
+check "$out" "New password: $new" "passwd makes and saves a new password"
+out=$(echo 'select count(*) from notes;' | "$B" app.fbdb -q 2>&1) || fail "query after passwd"
+check "$out" " 1" "the database works after passwd"
+cat > passwd.sh <<CHILD
+#!/bin/sh
+printf "it's mine 1\n" | "$B" passwd --stdin app.fbdb || exit 1
+echo "select mon\\\$remote_protocol from mon\\\$attachments where mon\\\$attachment_id = current_connection;" | "$B" app.fbdb -q
+echo "select 1 from rdb\\\$database;" | "$B" tool app.fbdb isql -q -user SYSDBA -password "$new" @db
+exit 0 # that last login is meant to fail
+CHILD
+out=$("$B" run app.fbdb -- bash ./passwd.sh 2>&1)
+[ "$(pw app.fbdb)" = "it's mine 1" ] || { echo "FAIL: passwd --stdin through the server"; echo "$out"; exit 1; }
+check "$out" "TCPv4" "passwd --stdin through the running server"
+check "$out" "user name and password are not defined" "the old password is refused"
+
+# --listen beyond this machine requires encryption, whatever firebird.conf says.
+echo "WireCrypt = Disabled" >> app.fbdb/firebird.conf
+cat > listen.sh <<CHILD
+#!/bin/sh
+echo "select rdb\\\$get_context('SYSTEM', 'WIRE_ENCRYPTED') from rdb\\\$database;" | "$B" app.fbdb -q
+grep "^RemoteBindAddress" app.fbdb/run/root/firebird.conf
+CHILD
+out=$("$B" run --listen 0.0.0.0 app.fbdb -- bash ./listen.sh 2>&1) || fail "run --listen 0.0.0.0"
+check "$out" "RemoteBindAddress = 0.0.0.0" "--listen sets the bind address"
+check "$out" "TRUE" "--listen 0.0.0.0 forces wire encryption"
+set +e
+out=$("$B" serve --listen not-an-address app.fbdb 2>&1)
+code=$?
+set -e
+[ "$code" = 2 ] || { echo "FAIL: a bad --listen exited $code"; echo "$out"; exit 1; }
+check "$out" "use an IP address" "a bad --listen is refused"
+
 echo "all passed"

@@ -14,28 +14,36 @@ import (
 
 // Server is a Firebird server this process started for its database.
 type Server struct {
-	db   *DB
-	cmd  *exec.Cmd
-	Port int
-	done chan error
+	db     *DB
+	cmd    *exec.Cmd
+	Port   int
+	Listen Listen
+	done   chan error
 }
 
-// StartServer starts the database's server on 127.0.0.1. The caller holds
-// the lock. port 0 takes the configured port, or a free one.
-func (db *DB) StartServer(port int) (*Server, error) {
+// StartServer starts the database's server. The caller holds the lock.
+// port 0 takes the configured port, or a free one; listen "" takes the
+// configured address, or 127.0.0.1.
+func (db *DB) StartServer(port int, listen string) (*Server, error) {
 	if db.lock == nil {
 		return nil, errInUse
+	}
+	if listen == "" {
+		listen = db.Cfg.Listen
+	}
+	l, err := parseListen(listen)
+	if err != nil {
+		return nil, err
 	}
 	if port == 0 {
 		port = db.Cfg.Port
 	}
 	if port == 0 {
-		var err error
-		if port, err = freePort(); err != nil {
+		if port, err = freePort(l.Bind); err != nil {
 			return nil, err
 		}
 	}
-	if err := db.prepareRoot(port); err != nil {
+	if err := db.prepareRoot(port, l); err != nil {
 		return nil, err
 	}
 	logPath := filepath.Join(db.runDir(), "server.log")
@@ -59,10 +67,10 @@ func (db *DB) StartServer(port int) (*Server, error) {
 		cmd.Wait()
 		return nil, err
 	}
-	s := &Server{db: db, cmd: cmd, Port: port, done: make(chan error, 1)}
+	s := &Server{db: db, cmd: cmd, Port: port, Listen: l, done: make(chan error, 1)}
 	go func() { s.done <- cmd.Wait() }()
 
-	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+	addr := net.JoinHostPort(l.LocalHost(), strconv.Itoa(port))
 	deadline := time.Now().Add(15 * time.Second)
 	for {
 		if c, err := net.DialTimeout("tcp", addr, 200*time.Millisecond); err == nil {
@@ -79,7 +87,7 @@ func (db *DB) StartServer(port int) (*Server, error) {
 			return nil, fmt.Errorf("firebird server did not listen on %s:\n%s", addr, tail(logPath, 20))
 		}
 	}
-	data, _ := json.Marshal(ServerInfo{PID: cmd.Process.Pid, Port: port})
+	data, _ := json.Marshal(ServerInfo{PID: cmd.Process.Pid, Port: port, Host: l.LocalHost()})
 	if err := os.WriteFile(db.serverJSON(), data, 0o600); err != nil {
 		s.Stop()
 		return nil, err
@@ -104,8 +112,8 @@ func (s *Server) Stop() error {
 // Done delivers the server's exit when it ends on its own.
 func (s *Server) Done() <-chan error { return s.done }
 
-func freePort() (int, error) {
-	l, err := net.Listen("tcp", "127.0.0.1:0")
+func freePort(bind string) (int, error) {
+	l, err := net.Listen("tcp", net.JoinHostPort(bind, "0"))
 	if err != nil {
 		return 0, err
 	}
@@ -126,18 +134,18 @@ func tail(path string, n int) string {
 }
 
 // ClientEnv is the environment for an application using the server.
-func (db *DB) ClientEnv(port int) []string {
+func (db *DB) ClientEnv(host string, port int) []string {
 	env := withoutVars(os.Environ(), "ISC_USER", "ISC_PASSWORD", "FIREBIRD_HOST", "FIREBIRD_PORT",
 		"FIREBIRD_DATABASE", "FIREBIRD_DSN", "DATABASE_URL", "MINIBIRD_CLIENT_LIB")
 	alias := db.Alias()
 	return append(env,
 		"ISC_USER="+db.Cfg.User,
 		"ISC_PASSWORD="+db.Cfg.Password,
-		"FIREBIRD_HOST=127.0.0.1",
+		"FIREBIRD_HOST="+host,
 		"FIREBIRD_PORT="+strconv.Itoa(port),
 		"FIREBIRD_DATABASE="+alias,
-		fmt.Sprintf("FIREBIRD_DSN=127.0.0.1/%d:%s", port, alias),
-		fmt.Sprintf("DATABASE_URL=firebird://%s:%s@127.0.0.1:%d/%s", db.Cfg.User, db.Cfg.Password, port, alias),
+		fmt.Sprintf("FIREBIRD_DSN=%s/%d:%s", fbHost(host), port, alias),
+		fmt.Sprintf("DATABASE_URL=firebird://%s:%s@%s/%s", db.Cfg.User, db.Cfg.Password, net.JoinHostPort(host, strconv.Itoa(port)), alias),
 		"MINIBIRD_CLIENT_LIB="+filepath.Join(db.rt, clientLib),
 	)
 }

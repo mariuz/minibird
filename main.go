@@ -6,10 +6,12 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 )
@@ -21,8 +23,9 @@ const usage = `minibird: Firebird SQL as a single executable
 Usage:
   minibird <db.fbdb> [isql options]        open an SQL shell (creates the database)
   minibird init <db.fbdb>                  create a database
-  minibird serve [--port N] <db.fbdb>      run a server on 127.0.0.1 until Ctrl-C
-  minibird run [--port N] <db.fbdb> -- <command> [args]
+  minibird serve [--port N] [--listen ADDR] <db.fbdb>
+                                          run a server until Ctrl-C
+  minibird run [--port N] [--listen ADDR] <db.fbdb> -- <command> [args]
                                           run a command with a server and its
                                           connection settings in the environment
   minibird sql <db.fbdb> [isql options]    open an SQL shell
@@ -34,6 +37,8 @@ Usage:
                                           fbsvcmgr or fbtracemgr; "@db" in args
                                           is replaced by the database
   minibird status <db.fbdb>                show whether a server is running
+  minibird passwd [--stdin] <db.fbdb>      give the database's user a new password
+                                          (random, or read from standard input)
   minibird version                         show versions
   minibird update [--check] [--force] [vX.Y.Z]
                                           replace this binary with the latest
@@ -43,6 +48,10 @@ A database is a directory: minibird.json (settings and the SYSDBA password),
 data.fdb, its own security5.fdb and firebird.conf (your server settings).
 Without a server, commands open data.fdb directly (Firebird embedded). While
 "serve" or "run" holds the database, other minibird commands use its server.
+
+Servers listen on 127.0.0.1. --listen (or "listen" in minibird.json) takes
+another IP address, such as 0.0.0.0 for every interface; a server reachable
+from other machines requires encrypted connections (WireCrypt = Required).
 
 Once a day minibird checks for a newer release in the background and says
 so; MINIBIRD_AUTO_UPDATE=1 installs it instead, MINIBIRD_NO_UPDATE_CHECK=1
@@ -106,6 +115,8 @@ func runMain(args []string) (int, error) {
 		return cmdTool(rest)
 	case "status":
 		return cmdStatus(rest)
+	case "passwd":
+		return cmdPasswd(rest)
 	}
 	// The short form: "minibird app.fbdb". Anything else is a mistyped
 	// command, not a new database.
@@ -221,7 +232,7 @@ func cmdRestore(args []string) (int, error) {
 		return 1, fmt.Errorf("%w (stop its server first)", err)
 	}
 	defer db.Unlock()
-	if err := db.prepareRoot(db.Cfg.Port); err != nil {
+	if err := db.prepareRoot(db.Cfg.Port, Listen{}); err != nil {
 		return 1, err
 	}
 	mode := "-c"
@@ -280,20 +291,28 @@ func cmdStatus(args []string) (int, error) {
 		fmt.Printf("%s: in use by another minibird process\n", args[0])
 		return 0, nil
 	}
-	fmt.Printf("%s: server pid %d on 127.0.0.1:%d, database alias %q\n", args[0], si.PID, si.Port, db.Alias())
+	fmt.Printf("%s: server pid %d on %s, database alias %q\n", args[0], si.PID,
+		net.JoinHostPort(si.ConnectHost(), strconv.Itoa(si.Port)), db.Alias())
 	return 0, nil
 }
 
-func parsePort(name string, args []string) (int, []string, error) {
+// serverFlags reads serve's and run's --port and --listen.
+func serverFlags(name string, args []string) (port int, listen string, rest []string, err error) {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
-	port := fs.Int("port", 0, "TCP port on 127.0.0.1 (default: minibird.json's, else a free one)")
+	p := fs.Int("port", 0, "TCP port (default: minibird.json's, else a free one)")
+	l := fs.String("listen", "", "IP address to listen on (default: minibird.json's, else 127.0.0.1)")
 	if err := fs.Parse(args); err != nil {
-		return 0, nil, err
+		return 0, "", nil, err
 	}
-	return *port, fs.Args(), nil
+	if *l != "" {
+		if _, err := parseListen(*l); err != nil {
+			return 0, "", nil, err
+		}
+	}
+	return *p, *l, fs.Args(), nil
 }
 
-func startFor(path string, port int) (*DB, *Server, error) {
+func startFor(path string, port int, listen string) (*DB, *Server, error) {
 	db, err := OpenDB(path, true, true)
 	if err != nil {
 		return nil, nil, err
@@ -301,7 +320,7 @@ func startFor(path string, port int) (*DB, *Server, error) {
 	if err := db.Lock(); err != nil {
 		return nil, nil, err
 	}
-	s, err := db.StartServer(port)
+	s, err := db.StartServer(port, listen)
 	if err != nil {
 		db.Unlock()
 		return nil, nil, err
@@ -310,23 +329,29 @@ func startFor(path string, port int) (*DB, *Server, error) {
 }
 
 func cmdServe(args []string) (int, error) {
-	port, args, err := parsePort("serve", args)
+	port, listen, args, err := serverFlags("serve", args)
 	if err != nil {
 		return 2, err
 	}
-	if err := needArgs(args, 1, "serve [--port N] <db.fbdb>"); err != nil {
+	if err := needArgs(args, 1, "serve [--port N] [--listen ADDR] <db.fbdb>"); err != nil {
 		return 2, err
 	}
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
-	db, s, err := startFor(args[0], port)
+	db, s, err := startFor(args[0], port, listen)
 	if err != nil {
 		return 1, err
 	}
 	defer db.Unlock()
-	fmt.Printf("Firebird %s serving %s on 127.0.0.1:%d\n", firebirdVersion, args[0], s.Port)
-	fmt.Printf("  isql:         isql -user %s -password %s 127.0.0.1/%d:%s\n", db.Cfg.User, db.Cfg.Password, s.Port, db.Alias())
-	fmt.Printf("  DATABASE_URL: firebird://%s:%s@127.0.0.1:%d/%s\n", db.Cfg.User, db.Cfg.Password, s.Port, db.Alias())
+	host := s.Listen.LocalHost()
+	fmt.Printf("Firebird %s serving %s on %s\n", firebirdVersion, args[0], net.JoinHostPort(s.Listen.Bind, strconv.Itoa(s.Port)))
+	fmt.Printf("  isql:         isql -user %s -password %s %s/%d:%s\n", db.Cfg.User, db.Cfg.Password, fbHost(host), s.Port, db.Alias())
+	fmt.Printf("  DATABASE_URL: firebird://%s:%s@%s/%s\n", db.Cfg.User, db.Cfg.Password, net.JoinHostPort(host, strconv.Itoa(s.Port)), db.Alias())
+	if s.Listen.Remote {
+		fmt.Println("  Reachable from other machines (use this machine's address); connections must be")
+		fmt.Println("  encrypted (WireCrypt = Required), which Firebird 3+ clients do by default.")
+		fmt.Println("  Anyone who can reach the port can try the password: change it with \"minibird passwd\".")
+	}
 	fmt.Println("Ctrl-C stops it.")
 	select {
 	case <-sigs:
@@ -338,25 +363,25 @@ func cmdServe(args []string) (int, error) {
 }
 
 func cmdRun(args []string) (int, error) {
-	port, args, err := parsePort("run", args)
+	port, listen, args, err := serverFlags("run", args)
 	if err != nil {
 		return 2, err
 	}
 	if len(args) >= 2 && args[1] == "--" {
 		args = append(args[:1], args[2:]...)
 	}
-	if err := needArgs(args, 2, "run [--port N] <db.fbdb> -- <command> [args]"); err != nil {
+	if err := needArgs(args, 2, "run [--port N] [--listen ADDR] <db.fbdb> -- <command> [args]"); err != nil {
 		return 2, err
 	}
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
-	db, s, err := startFor(args[0], port)
+	db, s, err := startFor(args[0], port, listen)
 	if err != nil {
 		return 1, err
 	}
 	defer db.Unlock()
 	child := exec.Command(args[1], args[2:]...)
-	child.Env = db.ClientEnv(s.Port)
+	child.Env = db.ClientEnv(s.Listen.LocalHost(), s.Port)
 	child.Stdin, child.Stdout, child.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := child.Start(); err != nil {
 		s.Stop()

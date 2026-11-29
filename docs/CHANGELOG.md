@@ -2,6 +2,19 @@
 
 Each `## vX.Y.Z` section is used as the notes of that GitHub release.
 
+## Unreleased
+
+- **`minibird passwd <db.fbdb>`** gives the database's user a new random
+  password (`--stdin` reads one you choose), in its `security5.fdb` and in
+  `minibird.json`, with the database stopped or through its running server.
+- **`--listen ADDR`** for `serve` and `run` (or `"listen"` in `minibird.json`):
+  a server reachable from other machines, e.g. `--listen 0.0.0.0`. For any
+  address but loopback, encrypted connections are required
+  (`WireCrypt = Required`) and only SRP logins are accepted.
+- Docs: a database's `firebird.conf` can add settings but can't change the
+  ones minibird writes, because Firebird uses the first value of a setting.
+  (v0.4.1's notes said its settings win; they don't for those.)
+
 ## v0.4.2 — 2026-11-29
 
 A fix for stopping the server on Windows.

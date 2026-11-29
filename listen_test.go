@@ -1,0 +1,66 @@
+package main
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestParseListen(t *testing.T) {
+	cases := []struct {
+		in           string
+		bind, local  string
+		remote, fail bool
+	}{
+		{in: "", bind: "127.0.0.1", local: "127.0.0.1"},
+		{in: "localhost", bind: "127.0.0.1", local: "127.0.0.1"},
+		{in: "127.0.0.1", bind: "127.0.0.1", local: "127.0.0.1"},
+		{in: "::1", bind: "::1", local: "::1"},
+		{in: "0.0.0.0", bind: "0.0.0.0", local: "127.0.0.1", remote: true},
+		{in: "::", bind: "::", local: "::1", remote: true},
+		{in: "[::]", bind: "::", local: "::1", remote: true},
+		{in: "192.168.1.10", bind: "192.168.1.10", local: "192.168.1.10", remote: true},
+		{in: "example.com", fail: true},
+		{in: "0.0.0.0:3050", fail: true},
+	}
+	for _, c := range cases {
+		l, err := parseListen(c.in)
+		if c.fail {
+			if err == nil {
+				t.Errorf("parseListen(%q) accepted %+v", c.in, l)
+			}
+			continue
+		}
+		if err != nil || l.Bind != c.bind || l.Remote != c.remote || l.LocalHost() != c.local {
+			t.Errorf("parseListen(%q) = %+v (local %s), %v; want bind %s local %s remote %v",
+				c.in, l, l.LocalHost(), err, c.bind, c.local, c.remote)
+		}
+	}
+}
+
+func TestFbHost(t *testing.T) {
+	if got := fbHost("127.0.0.1"); got != "127.0.0.1" {
+		t.Errorf("fbHost(IPv4) = %s", got)
+	}
+	if got := fbHost("::1"); got != "[::1]" {
+		t.Errorf("fbHost(IPv6) = %s", got)
+	}
+}
+
+func TestReadPassword(t *testing.T) {
+	good := map[string]string{
+		"secret\n":       "secret",
+		"secret\r\n":     "secret",
+		"no newline":     "no newline",
+		"it's ok, ünï\n": "it's ok, ünï",
+	}
+	for in, want := range good {
+		if got, err := readPassword(strings.NewReader(in)); err != nil || got != want {
+			t.Errorf("readPassword(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	for _, in := range []string{"", "\n", "tab\there\n", strings.Repeat("x", 256)} {
+		if got, err := readPassword(strings.NewReader(in)); err == nil {
+			t.Errorf("readPassword(%q) accepted %q", in, got)
+		}
+	}
+}

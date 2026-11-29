@@ -129,26 +129,33 @@ check off; builds without a release version (`dev`) never check.
 
   | file | |
   |---|---|
-  | `minibird.json` | user, generated password, fixed port (0 = any free port) |
+  | `minibird.json` | user, password (generated; `minibird passwd` changes it), fixed port (0 = any free port), `listen` address |
   | `data.fdb` | the database (UTF8) |
   | `security5.fdb` | this database's own users |
-  | `firebird.conf` | your Firebird settings, copied into the generated config at each start |
+  | `firebird.conf` | your Firebird settings, copied into the generated config at each start (see below) |
   | `run/` | runtime state: generated `FIREBIRD` root, locks, server log |
 
 - Each `.fbdb` has a process lock. Its holder either opens `data.fdb`
   embedded (`sql`, `schema`, `backup`, `tool`, ...) or runs the server
   (`serve`, `run`). While a server runs, the other commands connect to it
   over TCP instead.
-- The server is Firebird SuperServer bound to `127.0.0.1`, with SRP
+- The server is Firebird SuperServer bound to `127.0.0.1` (or the
+  [`--listen`](#listening-beyond-this-machine) address), with SRP
   authentication against the database's own `security5.fdb`. It stops when
   `minibird` exits. If `minibird` is killed, the server goes with it on Linux
   (parent-death signal) and Windows (job object); on macOS the next
   `minibird` command on that database stops it.
 - `run/root` is the database's `FIREBIRD` directory: its own `firebird.conf`
-  and `databases.conf`, with links to the runtime (symbolic links; on Windows
+  (minibird's settings, then your `firebird.conf`) and `databases.conf`, with links to the runtime (symbolic links; on Windows
   junctions and copies, which need no administrator rights). On Windows each
   server also gets its own `IpcName` / `RemotePipeName`, so it doesn't clash
   with other servers or an installed Firebird.
+- Firebird uses the first value of a setting, so your `firebird.conf` can add
+  any setting but can't change the ones minibird writes first:
+  `RemoteServicePort`, `RemoteBindAddress`, `SecurityDatabase`,
+  `DatabaseAccess`, `ServerMode`, `AuthServer`, `UserManager`, and `WireCrypt`
+  when the server listens beyond this machine. Use `--port`, `--listen` and
+  `minibird.json` for those.
 - Stopped databases are plain directories: copy, move or archive them.
   `minibird.json` contains the password, so treat the directory as a secret.
 
@@ -157,8 +164,9 @@ check off; builds without a release version (`dev`) never check.
 ```
 minibird <db.fbdb> [isql options]        open an SQL shell (creates the database)
 minibird init <db.fbdb>                  create a database
-minibird serve [--port N] <db.fbdb>      run a server on 127.0.0.1 until Ctrl-C
-minibird run [--port N] <db.fbdb> -- <command> [args]
+minibird serve [--port N] [--listen ADDR] <db.fbdb>
+                                        run a server until Ctrl-C
+minibird run [--port N] [--listen ADDR] <db.fbdb> -- <command> [args]
 minibird sql <db.fbdb> [isql options]    open an SQL shell
 minibird schema <db.fbdb>                print the database's DDL (isql -x)
 minibird backup <db.fbdb> <file.fbk>     back up with gbak
@@ -166,6 +174,7 @@ minibird restore [--replace] <file.fbk> <db.fbdb>
 minibird tool <db.fbdb> <program> [args] gbak, gfix, gstat, nbackup, isql,
                                         fbsvcmgr, fbtracemgr; "@db" = the database
 minibird status <db.fbdb>
+minibird passwd [--stdin] <db.fbdb>      give the database's user a new password
 minibird version
 minibird update [--check] [--force] [vX.Y.Z]
 ```
@@ -195,6 +204,44 @@ minibird tool app.fbdb gfix -sweep @db         # sweep
 minibird tool app.fbdb nbackup -B 0 @db full.nbk
 minibird run app.fbdb -- python -c 'import os; print(os.environ["DATABASE_URL"])'
 ```
+
+### Changing the password
+
+`minibird init` gives the database's user (`SYSDBA`) a random password and
+saves it in `minibird.json`. `minibird passwd` changes it, in the database's
+`security5.fdb` and in `minibird.json`:
+
+```bash
+minibird passwd app.fbdb                       # a new random password, printed
+printf '%s\n' "$NEW_PASSWORD" | minibird passwd --stdin app.fbdb
+```
+
+`--stdin` reads one line, so the password stays out of your shell history and
+the process list. It works with the database stopped and while `serve` or
+`run` holds it; a program that `run` started still has the old password in its
+environment.
+
+### Listening beyond this machine
+
+Servers listen on `127.0.0.1`. To let other machines connect, give `serve` or
+`run` an IP address of this machine, or `0.0.0.0` for every interface (an IPv6
+address works too):
+
+```bash
+minibird passwd app.fbdb                       # first: not the password you've been sharing
+minibird serve --listen 0.0.0.0 --port 3050 app.fbdb
+```
+
+Clients then connect to this machine's address, e.g.
+`isql -user SYSDBA -password … 192.168.1.10/3050:app`. `"listen"` and `"port"`
+in `minibird.json` make those the defaults.
+
+For any address but loopback, minibird requires encrypted connections
+(`WireCrypt = Required`; your `firebird.conf` can't turn it off) and only SRP
+logins. Firebird 3 and newer clients encrypt by default; older clients and
+drivers that turn encryption off can't connect. The password is the only
+thing between the network and the database, so use a strong one, and a
+firewall where you can.
 
 ## Building
 
