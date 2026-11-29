@@ -2,23 +2,51 @@
 
 Each `## vX.Y.Z` section is used as the notes of that GitHub release.
 
-## Unreleased
+## v0.4.3 — 2026-11-29
+
+Change a database's password, and serve it beyond this machine.
+
+### New
 
 - **`minibird passwd <db.fbdb>`** gives the database's user a new random
-  password (`--stdin` reads one you choose), in its `security5.fdb` and in
+  password and prints it. `--stdin` reads one you choose instead, which keeps
+  it out of your shell history and the process list:
+
+  ```bash
+  minibird passwd app.fbdb
+  printf '%s\n' "$NEW_PASSWORD" | minibird passwd --stdin app.fbdb
+  ```
+
+  It changes the user in the database's `security5.fdb` and in
   `minibird.json`, with the database stopped or through its running server.
-- **`--listen ADDR`** for `serve` and `run` (or `"listen"` in `minibird.json`):
-  a server reachable from other machines, e.g. `--listen 0.0.0.0`. For any
-  address but loopback, encrypted connections are required
-  (`WireCrypt = Required`) and only SRP logins are accepted.
-- A database's `firebird.conf` can no longer set what minibird writes itself
-  (`RemoteServicePort`, `RemoteBindAddress`, `SecurityDatabase`,
+- **`--listen ADDR`** for `serve` and `run` (or `"listen"` in
+  `minibird.json`) makes the server reachable from other machines:
+
+  ```bash
+  minibird serve --listen 0.0.0.0 --port 3050 app.fbdb
+  ```
+
+  For any address but loopback, connections must be encrypted
+  (`WireCrypt = Required`) and only SRP logins are accepted. Firebird 3 and
+  newer clients encrypt by default. Without `--listen`, servers stay on
+  `127.0.0.1`. Change the password before you share the port.
+
+### Changed
+
+- A database's `firebird.conf` can no longer set what minibird writes itself:
+  `RemoteServicePort`, `RemoteBindAddress`, `SecurityDatabase`,
   `DatabaseAccess`, `ServerMode`, `AuthServer`, `UserManager`, the Windows
-  IPC names, and `WireCrypt` beyond this machine): minibird leaves those lines
-  out. With both present, Firebird used minibird's on Linux and the file's on
-  Windows, so v0.4.1's "your settings come last, so they win" was wrong on
-  Linux and the outcome differed by platform. Every other setting works as
-  before.
+  IPC names, and `WireCrypt` beyond this machine. minibird leaves those lines
+  out (they appear as comments in `run/root/firebird.conf`); use `--port`,
+  `--listen` and `minibird.json` instead. With both present, Firebird used
+  minibird's value on Linux and the file's on Windows, so v0.4.1's "your
+  settings come last, so they win" was wrong on Linux. Every other setting
+  works as before.
+
+### Upgrading
+
+`minibird update`, `brew upgrade minibird`, or the install script.
+Databases are unchanged.
 
 ## v0.4.2 — 2026-11-29
 
