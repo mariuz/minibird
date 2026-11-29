@@ -48,8 +48,8 @@ jobs:
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl git make procps libtommath1 libicu70
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - name: Build
@@ -70,7 +70,7 @@ jobs:
           ./minibird${{ matrix.exe }} update --check
           ./minibird${{ matrix.exe }} update --force
           ./minibird${{ matrix.exe }} version
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ env.OUT }}
           path: ${{ env.OUT }}
@@ -83,7 +83,7 @@ jobs:
         runner: [ubuntu-24.04, macos-15, windows-latest]
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: install.sh
         shell: bash
         run: |
@@ -132,7 +132,7 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Choose the tag
@@ -151,7 +151,7 @@ jobs:
           else
             echo "release=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         if: steps.tag.outputs.release == 'true'
         with:
           merge-multiple: true
@@ -172,7 +172,7 @@ jobs:
       - name: Checksums
         if: steps.tag.outputs.release == 'true'
         run: sha256sum minibird-* | tee SHA256SUMS
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         if: steps.tag.outputs.release == 'true'
         with:
           tag_name: ${{ steps.tag.outputs.name }}

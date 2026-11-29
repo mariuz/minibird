@@ -59,6 +59,8 @@ check "$out" "server pid" "status while running"
 check "$out" "TCPv4" "commands use the running server"
 [ "$code" = 7 ] || { echo "FAIL: run exit code $code, wanted 7"; exit 1; }
 echo "ok: run passes the exit code"
+if grep -q "did not stop" <<<"$out"; then echo "FAIL: the server had to be killed"; echo "$out"; exit 1; fi
+echo "ok: the server stopped cleanly"
 if servers_running; then echo "FAIL: server still running"; exit 1; fi
 echo "ok: server stopped"
 echo "all passed"
