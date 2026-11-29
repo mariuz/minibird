@@ -91,6 +91,9 @@ cat > listen.sh <<CHILD
 #!/bin/sh
 echo "select rdb\\\$get_context('SYSTEM', 'WIRE_ENCRYPTED') from rdb\\\$database;" | "$B" app.fbdb -q
 grep "^RemoteBindAddress" app.fbdb/run/root/firebird.conf
+# For a failure: the server's own WireCrypt and where it read it.
+echo "select trim(rdb\\\$config_value), trim(rdb\\\$config_default), trim(rdb\\\$config_source) from rdb\\\$config where rdb\\\$config_name = 'WireCrypt';" | "$B" app.fbdb -q
+grep -n "WireCrypt" app.fbdb/run/root/firebird.conf
 CHILD
 out=$("$B" run --listen 0.0.0.0 app.fbdb -- bash ./listen.sh 2>&1) || fail "run --listen 0.0.0.0"
 check "$out" "RemoteBindAddress = 0.0.0.0" "--listen sets the bind address"
