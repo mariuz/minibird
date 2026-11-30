@@ -30,6 +30,10 @@ Usage:
                                           connection settings in the environment
   minibird sql <db.fbdb> [isql options]    open an SQL shell
   minibird schema <db.fbdb>                print the database's DDL
+  minibird dump [--schema-only | --data-only] [--table T]... [-o file] <db.fbdb>
+                                          print the schema and data as SQL
+  minibird csv [--no-header] [-o file] <db.fbdb> <table | "SELECT ...">
+                                          print a table or query as CSV
   minibird backup <db.fbdb> <file.fbk>     back up with gbak
   minibird restore [--replace] <file.fbk> <db.fbdb>
                                           restore a gbak backup
@@ -115,6 +119,10 @@ func runMain(args []string) (int, error) {
 		return cmdTool(rest)
 	case "status":
 		return cmdStatus(rest)
+	case "dump":
+		return cmdDump(rest)
+	case "csv":
+		return cmdCSV(rest)
 	case "passwd":
 		return cmdPasswd(rest)
 	}

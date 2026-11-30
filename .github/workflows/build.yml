@@ -75,6 +75,56 @@ jobs:
           name: ${{ env.OUT }}
           path: ${{ env.OUT }}
 
+  # The driver examples (examples/), against this build's binaries.
+  drivers:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: linux-x64
+          - runner: macos-15
+            target: macos-arm64
+          - runner: windows-latest
+            target: windows-x64
+            exe: .exe
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: minibird-${{ matrix.target }}${{ matrix.exe }}
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Install the drivers
+        run: |
+          python -m pip install -r examples/python/requirements.txt
+          (cd examples/node && npm install --no-audit --no-fund)
+      - name: Run the examples
+        env:
+          MINIBIRD_NO_UPDATE_CHECK: "1"
+        run: |
+          B="./minibird-${{ matrix.target }}${{ matrix.exe }}"
+          chmod +x "$B"
+          "$B" init app.fbdb
+          "$B" run app.fbdb -- go run ./examples/go | tee go.out
+          "$B" run app.fbdb -- python examples/python/app.py | tee py.out
+          "$B" run app.fbdb -- node examples/node/app.js | tee node.out
+          grep -q "hello from Go (cipher: ChaCha" go.out
+          grep -q "hello from Python (cipher: ChaCha" py.out
+          grep -q "hello from Node (cipher: Arc4)" node.out
+
   # The install scripts, against the latest published release.
   install:
     strategy:

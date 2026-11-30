@@ -171,6 +171,10 @@ minibird serve [--port N] [--listen ADDR] <db.fbdb>
 minibird run [--port N] [--listen ADDR] <db.fbdb> -- <command> [args]
 minibird sql <db.fbdb> [isql options]    open an SQL shell
 minibird schema <db.fbdb>                print the database's DDL (isql -x)
+minibird dump [--schema-only | --data-only] [--table T]... [-o file] <db.fbdb>
+                                        print the schema and data as SQL
+minibird csv [--no-header] [-o file] <db.fbdb> <table | "SELECT ...">
+                                        print a table or query as CSV
 minibird backup <db.fbdb> <file.fbk>     back up with gbak
 minibird restore [--replace] <file.fbk> <db.fbdb>
 minibird tool <db.fbdb> <program> [args] gbak, gfix, gstat, nbackup, isql,
@@ -243,7 +247,90 @@ For any address but loopback, minibird requires encrypted connections
 logins. Firebird 3 and newer clients encrypt by default; older clients and
 drivers that turn encryption off can't connect. The password is the only
 thing between the network and the database, so use a strong one, and a
-firewall where you can.
+firewall where you can. Some drivers only encrypt with the weak RC4 cipher
+(`Arc4`, see [drivers](#using-it-from-your-code)); add
+`WireCryptPlugin = ChaCha64, ChaCha` to your `firebird.conf` to refuse it.
+
+### Exporting data
+
+`minibird dump` writes the database as SQL: the schema (`isql -x`) with the
+rows as `INSERT` statements, and the sequence and identity values. Load it
+into a new database with isql:
+
+```bash
+minibird dump app.fbdb > app.sql               # or -o app.sql
+minibird init copy.fbdb
+minibird sql copy.fbdb -q -b -i app.sql        # -b: stop at the first error
+```
+
+The rows go in after the tables and before indexes, foreign keys and
+triggers, so they load in any order and no trigger changes them.
+
+- `--schema-only` is the same as `minibird schema`.
+- `--data-only` writes only the rows and the sequence and identity values,
+  for a database that already has the schema; with foreign keys, load tables
+  in an order they accept.
+- `--table T` (repeatable) dumps only those tables' rows and identity values.
+
+All of Firebird's types are written exactly: NUMERIC and INT128 as decimals,
+DECFLOAT, dates and times as Firebird's own text (time zone regions
+included), text and binary blobs of any size. Computed columns are left out
+(Firebird computes them again), and so are array columns, with a warning. A
+dump reads the database through a server: the running one, or a temporary
+one minibird starts on `127.0.0.1`.
+
+`minibird csv` writes one table, or the rows of any `SELECT`, as CSV with a
+header row:
+
+```bash
+minibird csv app.fbdb customers > customers.csv
+minibird csv --no-header app.fbdb "select id, name from customers where active" -o active.csv
+```
+
+NULL is an empty field, binary values are hex, and dates and times are ISO
+8601. A table name matches without regard to case.
+
+### Using it from your code
+
+`minibird run` starts the server and gives your program its address and
+login in the environment (see the table above). These examples, in
+[`examples/`](examples/), run in CI on Linux, macOS and Windows:
+
+| language | driver | how it connects | encryption |
+|---|---|---|---|
+| Go | [`github.com/nakagami/firebirdsql`](https://github.com/nakagami/firebirdsql) (pure Go) | `DATABASE_URL` without `firebird://` | ChaCha64 |
+| Python | [`firebird-driver`](https://pypi.org/project/firebird-driver/) (official) | `FIREBIRD_DSN`, `ISC_USER`, `ISC_PASSWORD`, and the bundled client library from `MINIBIRD_CLIENT_LIB` | ChaCha64 |
+| Node.js | [`node-firebird`](https://www.npmjs.com/package/node-firebird) (pure JavaScript) | `FIREBIRD_HOST`, `FIREBIRD_PORT`, `FIREBIRD_DATABASE`, `ISC_USER`, `ISC_PASSWORD` | Arc4 (RC4) only |
+
+```bash
+minibird run app.fbdb -- go run ./examples/go
+minibird run app.fbdb -- python examples/python/app.py     # pip install -r examples/python/requirements.txt
+minibird run app.fbdb -- node examples/node/app.js         # cd examples/node && npm install
+```
+
+Go, in short:
+
+```go
+dsn := strings.TrimPrefix(os.Getenv("DATABASE_URL"), "firebird://")
+db, err := sql.Open("firebirdsql", dsn) // import _ "github.com/nakagami/firebirdsql"
+```
+
+Python:
+
+```python
+from firebird.driver import connect, driver_config
+driver_config.fb_client_library.value = os.environ["MINIBIRD_CLIENT_LIB"]
+con = connect(os.environ["FIREBIRD_DSN"], user=os.environ["ISC_USER"],
+              password=os.environ["ISC_PASSWORD"], charset="UTF8")
+```
+
+Node.js (column names come back in upper case):
+
+```js
+Firebird.attach({ host: process.env.FIREBIRD_HOST, port: Number(process.env.FIREBIRD_PORT),
+  database: process.env.FIREBIRD_DATABASE, user: process.env.ISC_USER,
+  password: process.env.ISC_PASSWORD, encoding: 'UTF8' }, (err, db) => { /* ... */ });
+```
 
 ## Building
 

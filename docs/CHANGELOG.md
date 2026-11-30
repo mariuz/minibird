@@ -2,6 +2,22 @@
 
 Each `## vX.Y.Z` section is used as the notes of that GitHub release.
 
+## Unreleased
+
+- **`minibird dump <db.fbdb>`** writes the database as SQL: the schema with
+  the rows as `INSERT`s (after the tables, before indexes, foreign keys and
+  triggers) and the sequence and identity values, ready for
+  `minibird sql new.fbdb -q -b -i dump.sql`. `--schema-only`, `--data-only`,
+  `--table T`, `-o file`. Every Firebird type round-trips exactly, including
+  INT128, DECFLOAT, time zone regions and blobs of any size.
+- **`minibird csv <db.fbdb> <table | "SELECT ...">`** writes CSV with a
+  header row.
+- **Driver examples** for Go (`nakagami/firebirdsql`), Python
+  (`firebird-driver` with minibird's client library) and Node.js
+  (`node-firebird`) in `examples/`, run in CI on Linux, macOS and Windows.
+  node-firebird can only encrypt with Arc4 (RC4); the README says how to
+  refuse it.
+
 ## v0.4.3 — 2026-11-29
 
 Change a database's password, and serve it beyond this machine.
