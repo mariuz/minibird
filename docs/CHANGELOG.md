@@ -2,21 +2,49 @@
 
 Each `## vX.Y.Z` section is used as the notes of that GitHub release.
 
-## Unreleased
+## v0.4.4 — 2026-11-30
+
+Export a database as SQL or CSV, and use it from Go, Python and Node.js.
+
+### New
 
 - **`minibird dump <db.fbdb>`** writes the database as SQL: the schema with
-  the rows as `INSERT`s (after the tables, before indexes, foreign keys and
-  triggers) and the sequence and identity values, ready for
-  `minibird sql new.fbdb -q -b -i dump.sql`. `--schema-only`, `--data-only`,
-  `--table T`, `-o file`. Every Firebird type round-trips exactly, including
-  INT128, DECFLOAT, time zone regions and blobs of any size.
-- **`minibird csv <db.fbdb> <table | "SELECT ...">`** writes CSV with a
-  header row.
-- **Driver examples** for Go (`nakagami/firebirdsql`), Python
-  (`firebird-driver` with minibird's client library) and Node.js
-  (`node-firebird`) in `examples/`, run in CI on Linux, macOS and Windows.
-  node-firebird can only encrypt with Arc4 (RC4); the README says how to
-  refuse it.
+  every row as an `INSERT`, then the sequence and identity values. Load it
+  into a new database:
+
+  ```bash
+  minibird dump app.fbdb > app.sql
+  minibird init copy.fbdb
+  minibird sql copy.fbdb -q -b -i app.sql
+  ```
+
+  The rows come after the tables and before indexes, foreign keys and
+  triggers, so they load in any order and no trigger changes them. Every
+  Firebird type round-trips exactly: NUMERIC, INT128 and DECFLOAT, dates and
+  times with their time zone regions, text and binary blobs of any size.
+  `--schema-only`, `--data-only`, `--table T` and `-o file` pick what to
+  write; a dump that fails writes nothing. Computed and array columns are
+  left out (arrays with a warning).
+- **`minibird csv <db.fbdb> <table | "SELECT ...">`** writes a table or a
+  query as CSV with a header row: NULL as an empty field, binary as hex,
+  dates and times in ISO 8601.
+- **Driver examples** in `examples/`, run in CI on Linux, macOS and Windows:
+  Go with `nakagami/firebirdsql`, Python with `firebird-driver` and
+  minibird's own client library, Node.js with `node-firebird`. The README's
+  *Using it from your code* shows each. node-firebird can only encrypt with
+  Arc4 (RC4); the README says how to refuse that cipher.
+
+### Fixed
+
+- **macOS:** programs loading minibird's client library themselves
+  (`MINIBIRD_CLIENT_LIB`, e.g. Python's `firebird-driver`) failed with
+  *Library not loaded: @rpath/lib/libtommath.dylib*. The macOS runtime's
+  libraries now find each other without an rpath.
+
+### Upgrading
+
+`minibird update`, `brew upgrade minibird`, or the install script.
+Databases are unchanged.
 
 ## v0.4.3 — 2026-11-29
 
