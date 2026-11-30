@@ -97,6 +97,32 @@ macos-*)
     case "$(basename "$f")" in *fbSample*) ;; *) cp -a "$f" "$R/plugins/" ;; esac
   done
   cp -a "$FB/firebird.msg" "$FB/plugins.conf" "$FB/security5.fdb" "$R/"
+  # The libraries find each other through @rpath, which dyld can't resolve
+  # when a program without Firebird's rpath loads libfbclient (Python's
+  # ctypes, a Node addon): "no LC_RPATH's found". Point every @rpath
+  # dependency at the file itself (@loader_path), then sign the changed
+  # libraries again (ad hoc). Needs Apple's install_name_tool and codesign.
+  if command -v install_name_tool >/dev/null && command -v codesign >/dev/null; then
+    find "$R/lib" "$R/plugins" "$R/intl" -name '*.dylib' -type f | while read -r f; do
+      rel="${f#"$R"/}"
+      up=$(dirname "$rel" | sed 's#[^/][^/]*#..#g')
+      changed=0
+      for dep in $(otool -L "$f" | tail -n +2 | awk '{print $1}' | grep '^@rpath/'); do
+        [ "$dep" = "$(otool -D "$f" | tail -n 1)" ] && continue # its own name
+        install_name_tool -change "$dep" "@loader_path/$up/${dep#@rpath/}" "$f"
+        changed=1
+      done
+      if [ "$changed" = 1 ]; then codesign --force --sign - "$f"; fi
+    done
+    if otool -L "$R/lib/libfbclient.dylib" | tail -n +2 | grep -q '@rpath/'; then
+      echo "libfbclient.dylib still has @rpath dependencies:" >&2
+      otool -L "$R/lib/libfbclient.dylib" >&2
+      exit 1
+    fi
+  else
+    echo "warning: no install_name_tool/codesign here: libfbclient keeps its @rpath dependencies" >&2
+    echo "         (fine for minibird itself; programs loading MINIBIRD_CLIENT_LIB need a macOS-built runtime)" >&2
+  fi
   mkdir -p "$R/licenses"
   cp -a "$FB/License.txt" "$R/licenses/Firebird-License.txt"
   if [ -d "$FB/doc/license" ]; then cp -a "$FB/doc/license/." "$R/licenses/"; fi
