@@ -129,8 +129,10 @@ if ! diff <(tail -n +4 one.sql | grep -v "CREATE DATABASE") <(tail -n +4 two.sql
 fi
 echo "ok: dump, load, dump again: the same"
 next='insert into kinds (t) values (1) returning id; select next value for seq_n from rdb$database; rollback;'
-a=$(echo "$next" | "$B" app.fbdb -q 2>&1 | tr -s ' \n' ' ')
-b=$(echo "$next" | "$B" copy2.fbdb -q 2>&1 | tr -s ' \n' ' ')
+# Only the numbers: isql on Windows also prints each database's path.
+a=$(echo "$next" | "$B" app.fbdb -q 2>&1 | grep -E '^ *[0-9]+ *$' | tr -s ' \r\n' ' ')
+b=$(echo "$next" | "$B" copy2.fbdb -q 2>&1 | grep -E '^ *[0-9]+ *$' | tr -s ' \r\n' ' ')
+[ -n "$a" ] || { echo "FAIL: no counter values read"; exit 1; }
 [ "$a" = "$b" ] || { echo "FAIL: counters differ after loading: $a / $b"; exit 1; }
 echo "ok: identity and sequence values carry on"
 check "$("$B" dump --table kinds app.fbdb 2>&1)" "INSERT INTO \"KINDS\"" "dump --table"
