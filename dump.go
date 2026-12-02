@@ -50,20 +50,26 @@ func (db *DB) connectSQL() (conn *sql.DB, closeAll func(), err error) {
 			db.Unlock()
 		}
 	}
-	dsn := url.UserPassword(db.Cfg.User, db.Cfg.Password).String() + "@" +
-		net.JoinHostPort(host, strconv.Itoa(port)) + "/" + db.Alias() + "?charset=UTF8"
-	conn, err = sql.Open("firebirdsql", dsn)
-	if err == nil {
-		err = conn.Ping()
-	}
-	if err != nil {
-		if conn != nil {
-			conn.Close()
-		}
+	if conn, err = db.openSQL(host, port); err != nil {
 		stop()
 		return nil, nil, err
 	}
 	return conn, func() { conn.Close(); stop() }, nil
+}
+
+// openSQL connects the pure-Go driver to the database's server at host:port.
+func (db *DB) openSQL(host string, port int) (*sql.DB, error) {
+	dsn := url.UserPassword(db.Cfg.User, db.Cfg.Password).String() + "@" +
+		net.JoinHostPort(host, strconv.Itoa(port)) + "/" + db.Alias() + "?charset=UTF8"
+	conn, err := sql.Open("firebirdsql", dsn)
+	if err != nil {
+		return nil, err
+	}
+	if err := conn.Ping(); err != nil {
+		conn.Close()
+		return nil, err
+	}
+	return conn, nil
 }
 
 // Firebird's RDB$FIELDS.RDB$FIELD_TYPE codes.

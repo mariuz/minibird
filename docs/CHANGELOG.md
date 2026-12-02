@@ -2,6 +2,13 @@
 
 Each `## vX.Y.Z` section is used as the notes of that GitHub release.
 
+## Unreleased
+
+- **`minibird serve --idle DURATION`** stops the server once no client has
+  been connected for that long (e.g. `--idle 10m`), then exits with status 0.
+  Every connection counts, including other minibird commands using the
+  server.
+
 ## v0.4.4 — 2026-11-30
 
 Export a database as SQL or CSV, and use it from Go, Python and Node.js.

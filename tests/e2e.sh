@@ -152,4 +152,23 @@ out=$("$B" csv --no-header app.fbdb "select count(*) from kinds" 2>&1) || fail "
 [ "$(echo "$out" | tr -d '\r')" = "2" ] || { echo "FAIL: csv query gave $out"; exit 1; }
 echo "ok: csv of a query"
 
+# serve --idle: stays up while a client is connected, stops once none has
+# been for the idle time.
+"$B" serve --idle 3s app.fbdb > serve.out 2>&1 &
+serve_pid=$!
+for _ in $(seq 1 50); do grep -q "Ctrl-C stops it" serve.out 2>/dev/null && break; sleep 0.2; done
+out=$( (echo "select 1 from rdb\$database;"; sleep 6) | "$B" app.fbdb -q 2>&1 )
+if grep -q "Statement failed" <<<"$out"; then echo "FAIL: serve --idle cut a connected client off"; echo "$out"; cat serve.out; exit 1; fi
+check "$("$B" status app.fbdb)" "server pid" "serve --idle stays up while a client is connected"
+for _ in $(seq 1 60); do kill -0 "$serve_pid" 2>/dev/null || break; sleep 1; done
+if kill -0 "$serve_pid" 2>/dev/null; then kill "$serve_pid"; echo "FAIL: serve --idle did not stop"; cat serve.out; exit 1; fi
+wait "$serve_pid" || { echo "FAIL: serve --idle exited with an error"; cat serve.out; exit 1; }
+check "$(cat serve.out)" "No clients for" "serve --idle stops when idle"
+set +e
+out=$("$B" serve --idle soon app.fbdb 2>&1)
+code=$?
+set -e
+[ "$code" = 2 ] || { echo "FAIL: a bad --idle exited $code"; exit 1; }
+echo "ok: a bad --idle is refused"
+
 echo "all passed"

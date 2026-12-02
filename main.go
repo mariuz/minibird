@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 )
 
 var version = "dev"
@@ -23,8 +24,9 @@ const usage = `minibird: Firebird SQL as a single executable
 Usage:
   minibird <db.fbdb> [isql options]        open an SQL shell (creates the database)
   minibird init <db.fbdb>                  create a database
-  minibird serve [--port N] [--listen ADDR] <db.fbdb>
-                                          run a server until Ctrl-C
+  minibird serve [--port N] [--listen ADDR] [--idle DURATION] <db.fbdb>
+                                          run a server until Ctrl-C (or until it
+                                          has had no client for DURATION, e.g. 10m)
   minibird run [--port N] [--listen ADDR] <db.fbdb> -- <command> [args]
                                           run a command with a server and its
                                           connection settings in the environment
@@ -304,20 +306,30 @@ func cmdStatus(args []string) (int, error) {
 	return 0, nil
 }
 
-// serverFlags reads serve's and run's --port and --listen.
-func serverFlags(name string, args []string) (port int, listen string, rest []string, err error) {
+// serverFlags reads serve's and run's --port and --listen, and serve's
+// --idle (withIdle).
+func serverFlags(name string, args []string, withIdle bool) (port int, listen string, idle time.Duration, rest []string, err error) {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	p := fs.Int("port", 0, "TCP port (default: minibird.json's, else a free one)")
 	l := fs.String("listen", "", "IP address to listen on (default: minibird.json's, else 127.0.0.1)")
+	var i *string
+	if withIdle {
+		i = fs.String("idle", "", "stop after this long without clients, e.g. 30s, 10m or 1h")
+	}
 	if err := fs.Parse(args); err != nil {
-		return 0, "", nil, err
+		return 0, "", 0, nil, err
 	}
 	if *l != "" {
 		if _, err := parseListen(*l); err != nil {
-			return 0, "", nil, err
+			return 0, "", 0, nil, err
 		}
 	}
-	return *p, *l, fs.Args(), nil
+	if i != nil && *i != "" {
+		if idle, err = time.ParseDuration(*i); err != nil || idle <= 0 {
+			return 0, "", 0, nil, fmt.Errorf("--idle %q: give a duration such as 30s, 10m or 1h", *i)
+		}
+	}
+	return *p, *l, idle, fs.Args(), nil
 }
 
 func startFor(path string, port int, listen string) (*DB, *Server, error) {
@@ -337,11 +349,11 @@ func startFor(path string, port int, listen string) (*DB, *Server, error) {
 }
 
 func cmdServe(args []string) (int, error) {
-	port, listen, args, err := serverFlags("serve", args)
+	port, listen, idle, args, err := serverFlags("serve", args, true)
 	if err != nil {
 		return 2, err
 	}
-	if err := needArgs(args, 1, "serve [--port N] [--listen ADDR] <db.fbdb>"); err != nil {
+	if err := needArgs(args, 1, "serve [--port N] [--listen ADDR] [--idle DURATION] <db.fbdb>"); err != nil {
 		return 2, err
 	}
 	sigs := make(chan os.Signal, 1)
@@ -360,10 +372,19 @@ func cmdServe(args []string) (int, error) {
 		fmt.Println("  encrypted (WireCrypt = Required), which Firebird 3+ clients do by default.")
 		fmt.Println("  Anyone who can reach the port can try the password: change it with \"minibird passwd\".")
 	}
-	fmt.Println("Ctrl-C stops it.")
+	var quiet <-chan time.Duration
+	if idle > 0 {
+		quiet = db.watchIdle(s, idle)
+		fmt.Printf("Ctrl-C stops it, and so do %s without clients.\n", idle)
+	} else {
+		fmt.Println("Ctrl-C stops it.")
+	}
 	select {
 	case <-sigs:
 		fmt.Println("Stopping")
+		return 0, s.Stop()
+	case quietFor := <-quiet:
+		fmt.Println(idleMessage(quietFor))
 		return 0, s.Stop()
 	case err := <-s.Done():
 		return 1, fmt.Errorf("firebird server exited: %v", err)
@@ -371,7 +392,7 @@ func cmdServe(args []string) (int, error) {
 }
 
 func cmdRun(args []string) (int, error) {
-	port, listen, args, err := serverFlags("run", args)
+	port, listen, _, args, err := serverFlags("run", args, false)
 	if err != nil {
 		return 2, err
 	}

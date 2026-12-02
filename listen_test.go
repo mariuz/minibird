@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParseListen(t *testing.T) {
@@ -77,5 +78,19 @@ func TestWithoutSettings(t *testing.T) {
 	}
 	if keys := confKeys(ours); len(keys) != 2 || !keys["wirecrypt"] || !keys["remoteserviceport"] {
 		t.Errorf("confKeys = %v", keys)
+	}
+}
+
+func TestIdlePoll(t *testing.T) {
+	cases := map[time.Duration]time.Duration{
+		time.Second:      time.Second,
+		3 * time.Second:  time.Second,
+		30 * time.Second: 10 * time.Second,
+		10 * time.Minute: 30 * time.Second,
+	}
+	for idle, want := range cases {
+		if got := idlePoll(idle); got != want {
+			t.Errorf("idlePoll(%v) = %v, want %v", idle, got, want)
+		}
 	}
 }

@@ -166,8 +166,8 @@ check off; builds without a release version (`dev`) never check.
 ```
 minibird <db.fbdb> [isql options]        open an SQL shell (creates the database)
 minibird init <db.fbdb>                  create a database
-minibird serve [--port N] [--listen ADDR] <db.fbdb>
-                                        run a server until Ctrl-C
+minibird serve [--port N] [--listen ADDR] [--idle DURATION] <db.fbdb>
+                                        run a server until Ctrl-C (or idle)
 minibird run [--port N] [--listen ADDR] <db.fbdb> -- <command> [args]
 minibird sql <db.fbdb> [isql options]    open an SQL shell
 minibird schema <db.fbdb>                print the database's DDL (isql -x)
@@ -210,6 +210,22 @@ minibird tool app.fbdb gfix -sweep @db         # sweep
 minibird tool app.fbdb nbackup -B 0 @db full.nbk
 minibird run app.fbdb -- python -c 'import os; print(os.environ["DATABASE_URL"])'
 ```
+
+### Stopping an idle server
+
+`serve --idle DURATION` stops the server once no client has been connected
+for that long, e.g. for a development database that shouldn't keep running
+after you're done:
+
+```bash
+minibird serve --idle 10m app.fbdb
+```
+
+It looks for clients every third of the duration (between 1 and 30
+seconds), counting every connection but its own and Firebird's internal ones,
+so other `minibird` commands using the server keep it up too. The server stops
+cleanly, and `serve` exits with status 0. Durations are written like `30s`,
+`10m` or `1h30m`.
 
 ### Changing the password
 
