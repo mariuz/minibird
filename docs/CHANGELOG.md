@@ -2,12 +2,30 @@
 
 Each `## vX.Y.Z` section is used as the notes of that GitHub release.
 
-## Unreleased
+## v0.4.5 — 2026-12-03
+
+A server that stops by itself when nobody uses it.
+
+### New
 
 - **`minibird serve --idle DURATION`** stops the server once no client has
-  been connected for that long (e.g. `--idle 10m`), then exits with status 0.
-  Every connection counts, including other minibird commands using the
-  server.
+  been connected for that long, then exits with status 0:
+
+  ```bash
+  minibird serve --idle 10m app.fbdb
+  ```
+
+  Handy for a development database that shouldn't keep running after you're
+  done. Every connection counts, including other minibird commands using the
+  server; Firebird's own internal connections don't. minibird looks for
+  clients every third of the duration (between 1 and 30 seconds) and stops
+  only after at least the whole duration without one, cleanly. Durations are
+  written like `30s`, `10m` or `1h30m`.
+
+### Upgrading
+
+`minibird update`, `brew upgrade minibird`, or the install script.
+Databases are unchanged.
 
 ## v0.4.4 — 2026-11-30
 
