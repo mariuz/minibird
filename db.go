@@ -21,8 +21,9 @@ type Config struct {
 	Firebird string `json:"firebird"` // version that created the database
 	User     string `json:"user"`
 	Password string `json:"password"`
-	Port     int    `json:"port"`             // 0: a free port each time the server starts
-	Listen   string `json:"listen,omitempty"` // server address; "" is 127.0.0.1
+	Port     int    `json:"port"`               // 0: a free port each time the server starts
+	Listen   string `json:"listen,omitempty"`   // server address; "" is 127.0.0.1
+	Security string `json:"security,omitempty"` // security database file; "" is security5.fdb
 	Charset  string `json:"charset"`
 }
 
@@ -32,6 +33,8 @@ type DB struct {
 	Cfg  Config
 	rt   string // extracted runtime
 	lock *os.File
+	// skipODS: Lock doesn't check the files' ODS (upgrade-db's own use).
+	skipODS bool
 }
 
 // ServerInfo is run/server.json, written while a server runs.
@@ -51,9 +54,15 @@ func (si *ServerInfo) ConnectHost() string {
 
 var errNotDB = errors.New("not a minibird database (no minibird.json)")
 
-func (db *DB) cfgPath() string    { return filepath.Join(db.Dir, "minibird.json") }
-func (db *DB) DataPath() string   { return filepath.Join(db.Dir, "data.fdb") }
-func (db *DB) secPath() string    { return filepath.Join(db.Dir, "security5.fdb") }
+func (db *DB) cfgPath() string  { return filepath.Join(db.Dir, "minibird.json") }
+func (db *DB) DataPath() string { return filepath.Join(db.Dir, "data.fdb") }
+func (db *DB) secPath() string {
+	name := db.Cfg.Security
+	if name == "" {
+		name = "security5.fdb" // databases made before minibird recorded it
+	}
+	return filepath.Join(db.Dir, name)
+}
 func (db *DB) userConf() string   { return filepath.Join(db.Dir, "firebird.conf") }
 func (db *DB) runDir() string     { return filepath.Join(db.Dir, "run") }
 func (db *DB) rootDir() string    { return filepath.Join(db.runDir(), "root") }
@@ -136,7 +145,12 @@ func (db *DB) initialize(withData bool) error {
 			os.RemoveAll(db.Dir)
 		}
 	}()
-	if err := copyFile(filepath.Join(db.rt, "security5.fdb"), db.secPath(), 0o600); err != nil {
+	sec, err := runtimeSecurity(db.rt)
+	if err != nil {
+		return err
+	}
+	db.Cfg.Security = sec
+	if err := copyFile(filepath.Join(db.rt, sec), db.secPath(), 0o600); err != nil {
 		return err
 	}
 	if err := os.WriteFile(db.userConf(), []byte(userConfTemplate), 0o644); err != nil {
@@ -200,6 +214,11 @@ func (db *DB) saveConfig() error {
 // Lock takes the database's process lock without waiting. Its holder runs
 // the server or uses the database embedded; others connect to the server.
 func (db *DB) Lock() error {
+	if !db.skipODS {
+		if err := db.checkODS(); err != nil {
+			return err
+		}
+	}
 	if err := os.MkdirAll(db.runDir(), 0o700); err != nil {
 		return err
 	}

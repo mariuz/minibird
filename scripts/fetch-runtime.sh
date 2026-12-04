@@ -7,6 +7,9 @@
 # Usage: scripts/fetch-runtime.sh <target>
 #   targets: linux-x64 linux-arm64 macos-x64 macos-arm64 windows-x64
 # Env:   FB_VERSION (default 5.0.4), FB_BUILD (default 1812)
+#        FB_TARBALL: a Firebird package already downloaded (e.g. a snapshot,
+#        Firebird-6.0.0.2542-9fe70ec-linux-x64.tar.gz), used instead; its
+#        name gives the version
 set -euo pipefail
 
 TARGET="${1:-linux-x64}"
@@ -24,13 +27,24 @@ HERE="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$HERE/build/$TARGET"
 NAME="Firebird-$FB_VERSION.$FB_BUILD-0-$TARGET"
 URL="https://github.com/FirebirdSQL/firebird/releases/download/v$FB_VERSION/$NAME.$EXT"
+FULL_VERSION="$FB_VERSION.$FB_BUILD"
+if [ -n "${FB_TARBALL:-}" ]; then
+  NAME="$(basename "$FB_TARBALL" ".$EXT")"
+  FULL_VERSION="$(echo "$NAME" | sed -n 's/^Firebird-\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\).*/\1/p')"
+  [ -n "$FULL_VERSION" ] || { echo "can't read a version from $NAME" >&2; exit 1; }
+fi
 R="$WORK/root"
 TOOLS="firebird isql gbak gfix gstat nbackup fbsvcmgr fbtracemgr fb_lock_print"
 
 rm -rf "$WORK"
 mkdir -p "$WORK/dl" "$WORK/x" "$R"
-echo "Downloading $URL"
-curl -fsSL -o "$WORK/dl/fb.$EXT" "$URL"
+if [ -n "${FB_TARBALL:-}" ]; then
+  echo "Using $FB_TARBALL"
+  cp "$FB_TARBALL" "$WORK/dl/fb.$EXT"
+else
+  echo "Downloading $URL"
+  curl -fsSL -o "$WORK/dl/fb.$EXT" "$URL"
+fi
 
 # Copies the tools a release has; the server, isql and gbak are required.
 copy_tools() { # <from dir> <to dir> <suffix>
@@ -39,6 +53,20 @@ copy_tools() { # <from dir> <to dir> <suffix>
     else case "$b" in firebird|isql|gbak) echo "missing $b$3" >&2; exit 1 ;; esac
     fi
   done
+}
+
+# Copies Firebird's license texts (IPL, IDPL) where the package has them;
+# snapshots may have none: then a note says where they are.
+copy_licenses() { # <from dir> <to dir>
+  local n=0 f
+  for f in "$1"/IPLicense.txt "$1"/IDPLicense.txt; do
+    if [ -f "$f" ]; then cp "$f" "$2/"; n=$((n + 1)); fi
+  done
+  if [ "$n" = 0 ]; then
+    mkdir -p "$2/licenses"
+    printf '%s\n' "Firebird is under the Initial Developer's Public License and the InterBase" \
+      "Public License: https://firebirdsql.org/en/licensing/" > "$2/licenses/Firebird-licenses.txt"
+  fi
 }
 
 py() { if command -v python3 >/dev/null; then python3 "$@"; else python "$@"; fi; }
@@ -51,8 +79,9 @@ linux-*)
   mkdir -p "$R/bin"
   copy_tools "$FB/bin" "$R/bin" ""
   cp -a "$FB/lib" "$FB/plugins" "$FB/intl" "$FB/tzdata" "$R/"
-  cp -a "$FB/firebird.msg" "$FB/plugins.conf" "$FB/security5.fdb" \
-        "$FB/IPLicense.txt" "$FB/IDPLicense.txt" "$R/"
+  cp -a "$FB"/security[0-9]*.fdb "$R/"
+  cp -a "$FB/firebird.msg" "$FB/plugins.conf" "$R/"
+  copy_licenses "$FB" "$R"
 
   # Libraries the release links against or loads but does not ship.
   case "$TARGET" in
@@ -96,7 +125,7 @@ macos-*)
   for f in "$FB/plugins/"*; do
     case "$(basename "$f")" in *fbSample*) ;; *) cp -a "$f" "$R/plugins/" ;; esac
   done
-  cp -a "$FB/firebird.msg" "$FB/plugins.conf" "$FB/security5.fdb" "$R/"
+  cp -a "$FB/firebird.msg" "$FB/plugins.conf" "$FB"/security[0-9]*.fdb "$R/"
   # The libraries find each other through @rpath, which dyld can't resolve
   # when a program without Firebird's rpath loads libfbclient (Python's
   # ctypes, a Node addon): "no LC_RPATH's found". Point every @rpath
@@ -134,14 +163,16 @@ windows-*)
   cp "$FB/"*.dll "$R/"
   cp "$FB/"*.dat "$R/" 2>/dev/null || true
   cp -r "$FB/plugins" "$FB/intl" "$FB/tzdata" "$R/"
-  cp "$FB/firebird.msg" "$FB/plugins.conf" "$FB/IPLicense.txt" "$FB/IDPLicense.txt" "$R/"
+  cp "$FB/firebird.msg" "$FB/plugins.conf" "$R/"
+  copy_licenses "$FB" "$R"
   for f in "$FB"/*; do
-    case "$(basename "$f")" in [Ss][Ee][Cc][Uu][Rr][Ii][Tt][Yy]5.[Ff][Dd][Bb]) cp "$f" "$R/security5.fdb" ;; esac
+    b="$(basename "$f" | tr '[:upper:]' '[:lower:]')"
+    case "$b" in security[0-9]*.fdb) cp "$f" "$R/$b" ;; esac
   done
-  [ -f "$R/security5.fdb" ] || { echo "no security5.fdb in the release" >&2; exit 1; }
+  ls "$R"/security[0-9]*.fdb >/dev/null 2>&1 || { echo "no security database in the release" >&2; exit 1; }
   ;;
 esac
 
-echo "$FB_VERSION.$FB_BUILD" > "$HERE/runtime/VERSION"
+echo "$FULL_VERSION" > "$HERE/runtime/VERSION"
 (cd "$HERE" && go run ./tools/pack "$R" runtime/runtime.tar.zst)
-echo "Runtime: $(du -h "$HERE/runtime/runtime.tar.zst" | cut -f1) for Firebird $FB_VERSION.$FB_BUILD ($TARGET)"
+echo "Runtime: $(du -h "$HERE/runtime/runtime.tar.zst" | cut -f1) for Firebird $FULL_VERSION ($TARGET)"

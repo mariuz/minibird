@@ -171,4 +171,20 @@ set -e
 [ "$code" = 2 ] || { echo "FAIL: a bad --idle exited $code"; exit 1; }
 echo "ok: a bad --idle is refused"
 
+# upgrade-db: nothing to do, a rebuild with --force, and a database from a
+# newer Firebird (its header's ODS major made 14) refused with advice.
+check "$("$B" upgrade-db app.fbdb 2>&1)" "Up to date" "upgrade-db: nothing to do"
+out=$("$B" upgrade-db --force app.fbdb 2>&1) || fail "upgrade-db --force"
+check "$out" "Done: data.fdb ODS 13.1 -> 13.1" "upgrade-db --force rebuilds"
+out=$(echo 'select count(*) from kinds;' | "$B" app.fbdb -q 2>&1) || fail "query after --force"
+check "$out" " 2" "the data survives --force"
+"$B" init future.fbdb >/dev/null
+printf '\x0e\x80' | dd of=future.fbdb/data.fdb bs=1 seek=18 conv=notrunc 2>/dev/null
+set +e
+out=$(echo 'select 1 from rdb$database;' | "$B" future.fbdb -q 2>&1)
+code=$?
+set -e
+[ "$code" != 0 ] || { echo "FAIL: a newer database opened"; exit 1; }
+check "$out" "use a newer minibird" "a database from a newer Firebird is refused"
+
 echo "all passed"

@@ -131,7 +131,7 @@ check off; builds without a release version (`dev`) never check.
   |---|---|
   | `minibird.json` | user, password (generated; `minibird passwd` changes it), fixed port (0 = any free port), `listen` address |
   | `data.fdb` | the database (UTF8) |
-  | `security5.fdb` | this database's own users |
+  | `security5.fdb` | this database's own users (`security6.fdb` with Firebird 6; `minibird.json` names it) |
   | `firebird.conf` | your Firebird settings, copied into the generated config at each start (see below) |
   | `run/` | runtime state: generated `FIREBIRD` root, locks, server log |
 
@@ -141,7 +141,7 @@ check off; builds without a release version (`dev`) never check.
   over TCP instead.
 - The server is Firebird SuperServer bound to `127.0.0.1` (or the
   [`--listen`](#listening-beyond-this-machine) address), with SRP
-  authentication against the database's own `security5.fdb`. It stops when
+  authentication against the database's own security database. It stops when
   `minibird` exits. If `minibird` is killed, the server goes with it on Linux
   (parent-death signal) and Windows (job object); on macOS the next
   `minibird` command on that database stops it.
@@ -183,6 +183,7 @@ minibird status <db.fbdb>
 minibird passwd [--stdin] <db.fbdb>      give the database's user a new password
 minibird version
 minibird update [--check] [--force] [vX.Y.Z]
+minibird upgrade-db [--check] [--force] [--from old-minibird] <db.fbdb>
 ```
 
 The short form `minibird <name>` needs a name ending in `.fbdb` (or an
@@ -231,7 +232,7 @@ cleanly, and `serve` exits with status 0. Durations are written like `30s`,
 
 `minibird init` gives the database's user (`SYSDBA`) a random password and
 saves it in `minibird.json`. `minibird passwd` changes it, in the database's
-`security5.fdb` and in `minibird.json`:
+security database and in `minibird.json`:
 
 ```bash
 minibird passwd app.fbdb                       # a new random password, printed
@@ -266,6 +267,37 @@ thing between the network and the database, so use a strong one, and a
 firewall where you can. Some drivers only encrypt with the weak RC4 cipher
 (`Arc4`, see [drivers](#using-it-from-your-code)); add
 `WireCryptPlugin = ChaCha64, ChaCha` to your `firebird.conf` to refuse it.
+
+### Upgrading a database to a newer Firebird
+
+Each Firebird major version has its own on-disk structure (ODS): Firebird 5
+writes ODS 13.1, Firebird 6 will write ODS 14, and an engine can't open
+another major's files. When a minibird with a newer Firebird meets an older
+database, commands stop with a message pointing here instead of Firebird's
+"unsupported on-disk structure":
+
+```bash
+minibird upgrade-db --check app.fbdb    # what it would do
+minibird upgrade-db app.fbdb
+```
+
+- **A newer Firebird major:** minibird downloads the last minibird release
+  with the database's Firebird (checksum-verified, like `minibird update`),
+  backs the data and security databases up with it, restores them with its
+  own Firebird, and moves the old files to `app.fbdb/pre-upgrade/`. Give
+  `--from path/to/old-minibird` to use a minibird you already have instead.
+  Data, sequence and identity values and the password all carry over.
+- **A newer minor** (ODS 13.0 from Firebird 4 under Firebird 5): upgraded in
+  place with `gfix -upgrade`, after copying the files to `pre-upgrade/`.
+- `--force` rebuilds through a backup and restore even when nothing needs
+  upgrading.
+
+Stop the database's server first. The original files stay untouched until
+the new ones are ready; delete `pre-upgrade/` once you're happy. A database
+from a *newer* Firebird than yours is refused: use a newer minibird.
+
+This is tested in CI against the latest Firebird 6 development snapshot:
+Firebird 6 isn't released yet, so minibird itself still ships Firebird 5.
 
 ### Exporting data
 

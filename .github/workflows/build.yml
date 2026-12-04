@@ -125,6 +125,39 @@ jobs:
           grep -q "hello from Python (cipher: ChaCha" py.out
           grep -q "hello from Node (cipher: Arc4)" node.out
 
+  # upgrade-db across Firebird majors: this build (Firebird 5) against one
+  # with the latest Firebird 6 snapshot. Snapshots are development builds
+  # that can break any day, so this job doesn't fail the run.
+  upgrade-fb6:
+    needs: build
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v8
+        with:
+          name: minibird-linux-x64
+      - name: Firebird 6 snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libtommath1
+          gh release download snapshot-master -R FirebirdSQL/snapshots -p 'Firebird-6*-linux-x64.tar.gz' -D fb6
+          ls fb6
+      - name: Build minibird with Firebird 6
+        run: |
+          FB_TARBALL="$(ls fb6/Firebird-6*-linux-x64.tar.gz)" scripts/fetch-runtime.sh linux-x64
+          CGO_ENABLED=0 go build -trimpath -buildvcs=false -o minibird-fb6 .
+          ./minibird-fb6 version
+      - name: Upgrade a Firebird 5 database
+        run: |
+          chmod +x minibird-linux-x64
+          tests/upgrade.sh ./minibird-linux-x64 ./minibird-fb6
+
   # The install scripts, against the latest published release.
   install:
     strategy:

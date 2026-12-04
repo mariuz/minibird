@@ -45,13 +45,16 @@ Usage:
   minibird status <db.fbdb>                show whether a server is running
   minibird passwd [--stdin] <db.fbdb>      give the database's user a new password
                                           (random, or read from standard input)
+  minibird upgrade-db [--check] [--force] [--from old-minibird] <db.fbdb>
+                                          bring a database to this minibird's
+                                          Firebird on-disk structure
   minibird version                         show versions
   minibird update [--check] [--force] [vX.Y.Z]
                                           replace this binary with the latest
                                           (or the given) release
 
 A database is a directory: minibird.json (settings and the SYSDBA password),
-data.fdb, its own security5.fdb and firebird.conf (your server settings).
+data.fdb, its own security database and firebird.conf (your server settings).
 Without a server, commands open data.fdb directly (Firebird embedded). While
 "serve" or "run" holds the database, other minibird commands use its server.
 
@@ -127,6 +130,8 @@ func runMain(args []string) (int, error) {
 		return cmdCSV(rest)
 	case "passwd":
 		return cmdPasswd(rest)
+	case "upgrade-db":
+		return cmdUpgradeDB(rest)
 	}
 	// The short form: "minibird app.fbdb". Anything else is a mistyped
 	// command, not a new database.

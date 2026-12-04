@@ -12,7 +12,7 @@ import (
 )
 
 // cmdPasswd gives the database's user a new password: random, or read from
-// standard input. It changes the user in the database's security5.fdb
+// standard input. It changes the user in the database's security database
 // (embedded, or through the running server) and then minibird.json.
 func cmdPasswd(args []string) (int, error) {
 	fs := flag.NewFlagSet("passwd", flag.ContinueOnError)

@@ -2,6 +2,22 @@
 
 Each `## vX.Y.Z` section is used as the notes of that GitHub release.
 
+## Unreleased
+
+- **`minibird upgrade-db <db.fbdb>`** brings a database to this minibird's
+  Firebird on-disk structure (ODS): across Firebird majors by a backup with
+  the last minibird release of the old Firebird (downloaded, or `--from`)
+  and a restore with this one, keeping the old files in `pre-upgrade/`;
+  within a major (ODS 13.0 from Firebird 4) in place with `gfix -upgrade`.
+  `--check` says what it would do, `--force` rebuilds anyway. Tested in CI
+  with the Firebird 6 development snapshot (ODS 14).
+- Commands refuse a database from another Firebird major with what to do,
+  instead of Firebird's "unsupported on-disk structure".
+- The security database's file name comes from the Firebird runtime
+  (`security5.fdb`, `security6.fdb`) and is kept in `minibird.json`.
+- The fetch script takes a downloaded Firebird package (`FB_TARBALL`), such
+  as a snapshot.
+
 ## v0.4.5 — 2026-12-03
 
 A server that stops by itself when nobody uses it.
