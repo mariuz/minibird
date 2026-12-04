@@ -2,21 +2,49 @@
 
 Each `## vX.Y.Z` section is used as the notes of that GitHub release.
 
-## Unreleased
+## v0.4.6 — 2026-12-04
 
-- **`minibird upgrade-db <db.fbdb>`** brings a database to this minibird's
-  Firebird on-disk structure (ODS): across Firebird majors by a backup with
-  the last minibird release of the old Firebird (downloaded, or `--from`)
-  and a restore with this one, keeping the old files in `pre-upgrade/`;
-  within a major (ODS 13.0 from Firebird 4) in place with `gfix -upgrade`.
-  `--check` says what it would do, `--force` rebuilds anyway. Tested in CI
-  with the Firebird 6 development snapshot (ODS 14).
-- Commands refuse a database from another Firebird major with what to do,
-  instead of Firebird's "unsupported on-disk structure".
+Ready for Firebird 6: databases can be upgraded across Firebird versions.
+
+### New
+
+- **`minibird upgrade-db <db.fbdb>`** brings a database to the on-disk
+  structure (ODS) of this minibird's Firebird:
+
+  ```bash
+  minibird upgrade-db --check app.fbdb   # what it would do
+  minibird upgrade-db app.fbdb
+  ```
+
+  - Across Firebird majors (Firebird 5's ODS 13 to Firebird 6's ODS 14, once
+    minibird ships Firebird 6): it backs the data and security databases up
+    with the last minibird release of the old Firebird, downloaded and
+    checksum-verified (or `--from path/to/old-minibird`), restores them with
+    its own Firebird, and keeps the old files in `pre-upgrade/`. Data,
+    sequence and identity values and the password carry over.
+  - Within a major (ODS 13.0 from Firebird 4 under Firebird 5): upgraded in
+    place with `gfix -upgrade`, after copying the files to `pre-upgrade/`.
+  - `--force` rebuilds through a backup and restore even when nothing needs
+    upgrading.
+
+  Tested in CI against the latest Firebird 6 development snapshot. minibird
+  itself still ships Firebird 5.0.4.
+
+### Changed
+
+- Commands refuse a database from another Firebird major with what to do
+  (`minibird upgrade-db`, or a newer minibird) instead of Firebird's
+  "unsupported on-disk structure".
 - The security database's file name comes from the Firebird runtime
-  (`security5.fdb`, `security6.fdb`) and is kept in `minibird.json`.
-- The fetch script takes a downloaded Firebird package (`FB_TARBALL`), such
-  as a snapshot.
+  (`security5.fdb` now, `security6.fdb` with Firebird 6) and is kept in
+  `minibird.json`; existing databases keep `security5.fdb`.
+- Building: `scripts/fetch-runtime.sh` takes a downloaded Firebird package
+  (`FB_TARBALL`), such as a snapshot.
+
+### Upgrading
+
+`minibird update`, `brew upgrade minibird`, or the install script.
+Databases are unchanged.
 
 ## v0.4.5 — 2026-12-03
 
