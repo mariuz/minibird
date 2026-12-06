@@ -452,6 +452,8 @@ the five binaries and their `SHA256SUMS`, which the install scripts and
   processes reach it through the server it runs.
 - Early software. Firebird itself is mature; the wrapper is new.
 
+What's planned next is in [docs/ROADMAP.md](docs/ROADMAP.md).
+
 ## License
 
 minibird is MIT licensed. The embedded Firebird is under the

@@ -181,12 +181,15 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
           HOMEBREW_NO_INSTALL_CLEANUP: "1"
+          HOMEBREW_GITHUB_API_TOKEN: ${{ github.token }} # livecheck asks the GitHub API
         run: |
           if ! command -v brew >/dev/null; then eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"; fi
           brew tap-new --no-git local/minibird
           cp Formula/minibird.rb "$(brew --repository local/minibird)/Formula/"
           brew trust local/minibird # as users trust mariuz/minibird
           brew audit --formula local/minibird/minibird
+          brew livecheck --formula local/minibird/minibird | tee livecheck.txt
+          grep -q "minibird: .* ==> " livecheck.txt
           brew install local/minibird/minibird
           brew test local/minibird/minibird
           minibird version

@@ -2,6 +2,12 @@
 
 Each `## vX.Y.Z` section is used as the notes of that GitHub release.
 
+## Unreleased
+
+- The Homebrew formula has a `livecheck` block: `brew livecheck minibird`
+  reports the latest release. The tap's formula has it already; no new
+  binaries.
+
 ## v0.4.6 — 2026-12-04
 
 Ready for Firebird 6: databases can be upgraded across Firebird versions.

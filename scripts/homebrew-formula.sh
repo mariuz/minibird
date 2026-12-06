@@ -26,6 +26,12 @@ class Minibird < Formula
   homepage "https://github.com/mariuz/minibird"
   license "MIT"
 
+  # New versions are the repository's latest GitHub release.
+  livecheck do
+    url :homepage
+    strategy :github_latest
+  end
+
   on_macos do
     on_arm do
       url "$BASE/minibird-macos-arm64"
