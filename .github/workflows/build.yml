@@ -188,8 +188,9 @@ jobs:
           cp Formula/minibird.rb "$(brew --repository local/minibird)/Formula/"
           brew trust local/minibird # as users trust mariuz/minibird
           brew audit --formula local/minibird/minibird
-          brew livecheck --formula local/minibird/minibird | tee livecheck.txt
-          grep -q "minibird: .* ==> " livecheck.txt
+          # Homebrew colors the name even in a pipe: strip that before checking.
+          brew livecheck --formula local/minibird/minibird | perl -pe 's/\e\[[0-9;]*m//g' | tee livecheck.txt
+          grep -Eq '^minibird: [0-9.]+ ==> [0-9.]+$' livecheck.txt
           brew install local/minibird/minibird
           brew test local/minibird/minibird
           minibird version
