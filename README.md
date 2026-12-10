@@ -116,6 +116,43 @@ check off; builds without a release version (`dev`) never check.
 
 ## How it works
 
+```mermaid
+flowchart LR
+  subgraph bin["minibird executable"]
+    cli["Go CLI<br/>(init, sql, serve, run, dump...)"]
+    rt[("Firebird runtime<br/>runtime.tar.zst")]
+  end
+
+  cache[("user cache<br/>~/.cache/minibird/&lt;runtime&gt;/<br/>firebird, isql, gbak, libEngine")]
+  rt -- "extracted on first use" --> cache
+
+  subgraph db["app.fbdb/"]
+    json["minibird.json<br/>user, password, port"]
+    data[("data.fdb")]
+    sec[("security5.fdb")]
+    conf["firebird.conf<br/>(your settings)"]
+    root["run/root<br/>generated FIREBIRD root"]
+  end
+
+  cli -- "takes the database's lock" --> db
+  cache -. "links" .-> root
+  conf -- "copied in" --> root
+
+  cli -- "lock held: sql, schema, backup, tool" --> emb["isql / gbak<br/>embedded engine"]
+  emb --> data
+
+  cli -- "serve, run" --> srv["Firebird SuperServer<br/>127.0.0.1:port"]
+  srv --> data
+  srv -- "SRP logins" --> sec
+
+  app["your program<br/>(DATABASE_URL)"] -- TCP --> srv
+  other["other minibird commands<br/>while the server runs"] -- TCP --> srv
+```
+
+Each command takes the `.fbdb`'s lock. Holding it, minibird opens the
+database itself (embedded) or starts a server; if another minibird already
+holds it and serves the database, the command connects to that server.
+
 - The binary embeds the official Firebird 5.0.4 release for its platform,
   trimmed to the server, the tools and their plugins: 17 to 21 MB,
   zstd-compressed. The Linux release expects libtommath and ICU from the
