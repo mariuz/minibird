@@ -75,7 +75,7 @@ Firebird 5 database) are in place. When Firebird 6.0 is released:
 
 | Item | Release |
 |---|---|
-| `minibird clone`: copy a running database with nbackup | next |
+| `minibird clone`: copy a running database with nbackup | v0.4.11 |
 | `minibird prune`; *Testing in CI* in the README | v0.4.10 |
 | `run --embedded`: programs open the database without a server | v0.4.9 |
 | `serve --detach`, `stop`, `logs`; `status` shows who started the server | v0.4.8 |

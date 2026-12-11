@@ -2,7 +2,10 @@
 
 Each `## vX.Y.Z` section is used as the notes of that GitHub release.
 
-## Unreleased
+## v0.4.11 — 2026-12-11
+
+Copy a database while it runs, and a Windows fix for using several databases
+at once.
 
 ### New
 
