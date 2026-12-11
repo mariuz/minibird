@@ -86,6 +86,14 @@ func copyOver(src, dst string) error {
 	return out.Close()
 }
 
+// lockDir is where Firebird keeps a database's lock files: on Windows one
+// directory for all databases on a Firebird runtime. Firebird names its
+// shared memory there after the files alone, not their directory, so two
+// engines with different lock directories (a server and an embedded
+// connection to another database, say) clash: "Wrong file for memory
+// mapping". The databases' own lock files differ by database.
+func lockDir(rt, runDir string) string { return filepath.Join(rt, "lock") }
+
 // extraConf gives each database's server its own names for local (XNET) and
 // named-pipe connections, so several servers, or an installed Firebird, don't
 // clash.

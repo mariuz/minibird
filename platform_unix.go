@@ -42,6 +42,9 @@ func linkInto(src, dst string, isDir bool) error {
 
 func extraConf(dir string) string { return "" }
 
+// lockDir is where Firebird keeps a database's lock files: its own run/lock.
+func lockDir(rt, runDir string) string { return filepath.Join(runDir, "lock") }
+
 func askToStop(p *os.Process) { p.Signal(syscall.SIGTERM) }
 
 func afterServerStart(cmd *exec.Cmd) error { return nil }

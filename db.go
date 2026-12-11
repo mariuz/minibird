@@ -72,6 +72,7 @@ func (db *DB) userConf() string   { return filepath.Join(db.Dir, "firebird.conf"
 func (db *DB) runDir() string     { return filepath.Join(db.Dir, "run") }
 func (db *DB) rootDir() string    { return filepath.Join(db.runDir(), "root") }
 func (db *DB) serverJSON() string { return filepath.Join(db.runDir(), "server.json") }
+func (db *DB) lockDir() string    { return lockDir(db.rt, db.runDir()) }
 func (db *DB) bin(name string) string {
 	return toolPath(db.rt, name)
 }
@@ -279,7 +280,7 @@ func (db *DB) prepareRoot(port int, listen Listen) error {
 		listen.Bind = "127.0.0.1"
 	}
 	root := db.rootDir()
-	for _, d := range []string{root, filepath.Join(db.runDir(), "lock"), filepath.Join(db.runDir(), "tmp")} {
+	for _, d := range []string{root, db.lockDir(), filepath.Join(db.runDir(), "tmp")} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			return err
 		}
@@ -377,7 +378,7 @@ func (db *DB) Env() []string {
 	}
 	return append(env,
 		"FIREBIRD="+db.rootDir(),
-		"FIREBIRD_LOCK="+filepath.Join(db.runDir(), "lock"),
+		"FIREBIRD_LOCK="+db.lockDir(),
 		"FIREBIRD_TMP="+filepath.Join(db.runDir(), "tmp"),
 		libPathVar+"="+lib,
 		"ISC_USER="+db.Cfg.User,

@@ -11,6 +11,14 @@ Each `## vX.Y.Z` section is used as the notes of that GitHub release.
   consistently while clients keep writing; a database with no server is
   copied as a file. For test fixtures, or a branch to try a migration on.
 
+### Fixed
+
+- Windows: a database couldn't be created or opened embedded while another
+  database's server ran ("Wrong file for memory mapping"). Firebird names its
+  shared memory there without the lock directory, so all databases on one
+  Firebird runtime now share a lock directory, as with an installed Firebird.
+  Servers started by older minibird versions should be restarted.
+
 ## v0.4.10 — 2026-12-11
 
 A command to clean old Firebird runtimes out of the cache, and a recipe for

@@ -4,9 +4,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
+
+	"github.com/nakagami/firebirdsql"
 )
 
 // cmdClone copies a database into a new .fbdb directory, also while it's in
@@ -102,17 +106,21 @@ func cmdClone(args []string) (int, error) {
 }
 
 // cloneLive has src's server write a level-0 nbackup of it into dst's run
-// directory: the database file as of the backup's start, with the "backup
-// lock" mark that "nbackup -F" clears. The server keeps the source
-// consistent meanwhile (its changes go to a delta file) and ends the backup
-// state itself, also if this process is interrupted.
+// directory, through the service manager (Firebird's macOS package has no
+// fbsvcmgr, so the Go driver asks): the database file as of the backup's
+// start, with the "backup lock" mark that "nbackup -F" clears. The server
+// keeps the source consistent meanwhile (its changes go to a delta file)
+// and ends the backup state itself, also if this process is interrupted.
 func cloneLive(src *DB, si *ServerInfo, dst *DB) error {
 	nbk := filepath.Join(dst.runDir(), "clone.nbk")
 	os.Remove(nbk)
-	service := fmt.Sprintf("%s/%d:service_mgr", fbHost(si.ConnectHost()), si.Port)
-	if err := src.Tool("fbsvcmgr", []string{service, "-user", src.Cfg.User, "-password", src.Cfg.Password,
-		"action_nbak", "dbname", src.Alias(), "nbk_file", nbk, "nbk_level", "0"},
-		nil, io.Discard, os.Stderr); err != nil {
+	addr := net.JoinHostPort(si.ConnectHost(), strconv.Itoa(si.Port))
+	nm, err := firebirdsql.NewNBackupManager(addr, src.Cfg.User, src.Cfg.Password,
+		firebirdsql.GetDefaultServiceManagerOptions())
+	if err == nil {
+		err = nm.Backup(src.Alias(), nbk, firebirdsql.NewNBackupOptions(firebirdsql.WithLevel(0)), nil)
+	}
+	if err != nil {
 		os.Remove(nbk)
 		return fmt.Errorf("the server's nbackup: %w", err)
 	}
