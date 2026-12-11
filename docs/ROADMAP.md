@@ -10,12 +10,11 @@ PostgreSQL as one executable) has and minibird doesn't yet, in order:
 
 | # | Item | Size | Why |
 |---|---|---|---|
-| 1 | `serve --detach` (idle stop on by default), `stop`, `logs [-f]` | Medium | A background server without a second terminal, as minipg starts one for its commands; makes `url` / `env` useful on their own  **In progress.** |
-| 2 | `minibird prune`; a *Testing in CI* README section | Small | Each update leaves the previous Firebird runtime in the cache; a GitHub Actions recipe (`init` + `run -- go test`, cached runtime) |
-| 3 | `minibird clone app.fbdb test.fbdb` | Medium | Copy a database while it runs (see below) |
-| 4 | `status`: clients, uptime, exit code 3 when stopped | Small | Scriptable status, as minipg's |
-| 5 | `FIREBIRD_USER` / `FIREBIRD_PASSWORD` at `init` | Small | The same variables as Firebird's official Docker image |
-| 6 | `init --firebird 4\|6`, `versions`, `fetch` | Medium | A database on another Firebird line, with the downloads `upgrade-db` already does |
+| 1 | `minibird prune`; a *Testing in CI* README section | Small | Each update leaves the previous Firebird runtime in the cache; a GitHub Actions recipe (`init` + `run -- go test`, cached runtime) |
+| 2 | `minibird clone app.fbdb test.fbdb` | Medium | Copy a database while it runs (see below) |
+| 3 | `status`: clients, exit code 3 when stopped | Small | Scriptable status, as minipg's |
+| 4 | `FIREBIRD_USER` / `FIREBIRD_PASSWORD` at `init` | Small | The same variables as Firebird's official Docker image |
+| 5 | `init --firebird 4\|6`, `versions`, `fetch` | Medium | A database on another Firebird line, with the downloads `upgrade-db` already does |
 
 Left out on purpose: several databases per directory (Firebird keeps one
 database per file), password-less `--trust` logins (Firebird has nothing like
@@ -68,6 +67,7 @@ Firebird 5 database) are in place. When Firebird 6.0 is released:
 
 | Item | Release |
 |---|---|
+| `serve --detach`, `stop`, `logs`; `status` shows who started the server | v0.4.8 |
 | `minibird url`, `minibird env`; `restore` loads SQL scripts | v0.4.7 |
 | `livecheck` in the Homebrew formula; architecture diagram | v0.4.7 |
 | `minibird upgrade-db` across Firebird versions | v0.4.6 |

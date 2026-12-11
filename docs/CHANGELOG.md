@@ -2,7 +2,9 @@
 
 Each `## vX.Y.Z` section is used as the notes of that GitHub release.
 
-## Unreleased
+## v0.4.8 — 2026-12-11
+
+A server in the background: start it, follow its logs, stop it.
 
 ### New
 
@@ -21,6 +23,13 @@ Each `## vX.Y.Z` section is used as the notes of that GitHub release.
 
 - `serve` prints `DATABASE_URL` escaped, as `url` and `env` do.
 - `--idle off` (or `0`) is accepted, meaning no idle stop.
+
+### Upgrading
+
+`minibird update`, `brew upgrade minibird`, or the install script.
+Databases are unchanged. A server started by v0.4.7 or older can't be
+stopped with `minibird stop`; stop it as before (Ctrl-C), then restart it
+with this version.
 
 ## v0.4.7 — 2026-12-11
 
