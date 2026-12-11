@@ -23,6 +23,9 @@ Each `## vX.Y.Z` section is used as the notes of that GitHub release.
 
 ### Other
 
+- The Node.js example needs node-firebird 2.22 or later, which encrypts
+  with ChaCha64 like Firebird's own clients (before, only Arc4); CI checks
+  that.
 - The Homebrew formula has a `livecheck` block: `brew livecheck minibird`
   reports the latest release. The tap's formula has it already; no new
   binaries.

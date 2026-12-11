@@ -4,6 +4,6 @@
   "description": "Using a minibird database from Node.js: minibird run app.fbdb -- node examples/node/app.js",
   "main": "app.js",
   "dependencies": {
-    "node-firebird": "^2.21.0"
+    "node-firebird": "^2.22.0"
   }
 }

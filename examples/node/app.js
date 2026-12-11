@@ -3,8 +3,9 @@
 //
 //   minibird run app.fbdb -- node examples/node/app.js
 //
-// node-firebird encrypts the connection with Arc4 (RC4), the only cipher it
-// has; Firebird columns come back with upper-case names.
+// node-firebird 2.22 and later encrypt the connection with ChaCha64, as
+// Firebird's own clients do (older versions only had Arc4, RC4); Firebird
+// columns come back with upper-case names.
 const Firebird = require('node-firebird');
 
 const options = {

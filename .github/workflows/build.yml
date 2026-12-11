@@ -123,7 +123,7 @@ jobs:
           "$B" run app.fbdb -- node examples/node/app.js | tee node.out
           grep -q "hello from Go (cipher: ChaCha" go.out
           grep -q "hello from Python (cipher: ChaCha" py.out
-          grep -q "hello from Node (cipher: Arc4)" node.out
+          grep -q "hello from Node (cipher: ChaCha" node.out
 
   # upgrade-db across Firebird majors: this build (Firebird 5) against one
   # with the latest Firebird 6 snapshot. Snapshots are development builds

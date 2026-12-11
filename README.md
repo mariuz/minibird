@@ -268,8 +268,8 @@ For any address but loopback, minibird requires encrypted connections
 logins. Firebird 3 and newer clients encrypt by default; older clients and
 drivers that turn encryption off can't connect. The password is the only
 thing between the network and the database, so use a strong one, and a
-firewall where you can. Some drivers only encrypt with the weak RC4 cipher
-(`Arc4`, see [drivers](#using-it-from-your-code)); add
+firewall where you can. Some drivers, such as node-firebird before 2.22, only encrypt with the
+weak RC4 cipher (`Arc4`); add
 `WireCryptPlugin = ChaCha64, ChaCha` to your `firebird.conf` to refuse it.
 
 ### Upgrading a database to a newer Firebird
@@ -358,7 +358,7 @@ login in the environment (see the table above). These examples, in
 |---|---|---|---|
 | Go | [`github.com/nakagami/firebirdsql`](https://github.com/nakagami/firebirdsql) (pure Go) | `DATABASE_URL` without `firebird://` | ChaCha64 |
 | Python | [`firebird-driver`](https://pypi.org/project/firebird-driver/) (official) | `FIREBIRD_DSN`, `ISC_USER`, `ISC_PASSWORD`, and the bundled client library from `MINIBIRD_CLIENT_LIB` | ChaCha64 |
-| Node.js | [`node-firebird`](https://www.npmjs.com/package/node-firebird) (pure JavaScript) | `FIREBIRD_HOST`, `FIREBIRD_PORT`, `FIREBIRD_DATABASE`, `ISC_USER`, `ISC_PASSWORD` | Arc4 (RC4) only |
+| Node.js | [`node-firebird`](https://www.npmjs.com/package/node-firebird) (pure JavaScript) | `FIREBIRD_HOST`, `FIREBIRD_PORT`, `FIREBIRD_DATABASE`, `ISC_USER`, `ISC_PASSWORD` | ChaCha64 (2.22 and later; Arc4, RC4, before) |
 
 ```bash
 minibird run app.fbdb -- go run ./examples/go
