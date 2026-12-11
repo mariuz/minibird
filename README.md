@@ -326,9 +326,26 @@ listens, so you don't need a second terminal:
 ```bash
 minibird serve --detach app.fbdb       # prints DATABASE_URL and the isql command
 eval "$(minibird env app.fbdb)"         # connect this shell's programs
-minibird status app.fbdb                # pid, port, who started it, uptime
+minibird status app.fbdb                # pid, port, who started it, uptime, clients
 minibird logs -f app.fbdb               # follow its logs (Ctrl-C ends)
 minibird stop app.fbdb
+```
+
+`status` lists the server's clients (program, pid, address, user, how long
+they have been connected) and exits like `pg_ctl status`: 0 while a server
+runs, 3 when none does, 4 when the directory isn't a minibird database. So a
+script can wait for or test a server:
+
+```bash
+minibird status app.fbdb >/dev/null || minibird serve --detach app.fbdb
+```
+
+```
+app.fbdb: server pid 41230 on 127.0.0.1:35845, database alias "app"
+  started by "minibird serve" (pid 41222), up 12m4s
+  2 clients connected:
+    isql (pid 41870) from 127.0.0.1/47474 as SYSDBA, for 3m2s
+    python3 (pid 41902) from 127.0.0.1/47476 as SYSDBA, for 41s
 ```
 
 A background server stops by itself after 10 minutes without clients;

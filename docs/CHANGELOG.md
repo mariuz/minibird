@@ -2,6 +2,17 @@
 
 Each `## vX.Y.Z` section is used as the notes of that GitHub release.
 
+## Unreleased
+
+### New
+
+- **`minibird status`** lists the server's clients (program, pid, address,
+  user, connected for) and exits like `pg_ctl status`: 0 while a server
+  runs, 3 when none does, 4 when the directory isn't a minibird database.
+  minibird's own looks at the server (`status`, `serve --idle`'s checks)
+  aren't counted as clients, so polling `status` doesn't keep an idle
+  server up.
+
 ## v0.4.11 — 2026-12-11
 
 Copy a database while it runs, and a Windows fix for using several databases

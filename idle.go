@@ -18,10 +18,13 @@ func idlePoll(idle time.Duration) time.Duration {
 	return p
 }
 
-// clientsQuery counts the connections to the database other than this one
-// and Firebird's own (garbage collector, cache writer...).
-const clientsQuery = `select count(*) from mon$attachments
-where mon$attachment_id <> current_connection and coalesce(mon$system_flag, 0) = 0`
+// clientsWhere picks the connections to the database that are clients:
+// not this one, Firebird's own (garbage collector, cache writer...) or
+// minibird's other looks (monitorClient).
+const clientsWhere = `mon$attachment_id <> current_connection and coalesce(mon$system_flag, 0) = 0
+and coalesce(mon$client_version, '') <> '` + monitorClient + `'`
+
+const clientsQuery = `select count(*) from mon$attachments where ` + clientsWhere
 
 // watchIdle reports on the returned channel once the server has had no
 // client for idle. It looks every idlePoll(idle); a check that fails (the
@@ -58,7 +61,7 @@ func (db *DB) watchIdle(s *Server, idle time.Duration) <-chan time.Duration {
 // tables' snapshot once per transaction, so a connection kept open would
 // keep reporting the clients of its first look.
 func (db *DB) countClients(s *Server) (int, error) {
-	conn, err := db.openSQL(s.Listen.LocalHost(), s.Port)
+	conn, err := db.openSQLAs(s.Listen.LocalHost(), s.Port, monitorClient)
 	if err != nil {
 		return 0, err
 	}

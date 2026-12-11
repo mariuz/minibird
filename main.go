@@ -7,12 +7,10 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"net"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -51,7 +49,8 @@ Usage:
   minibird tool <db.fbdb> <program> [args] run gbak, gfix, gstat, nbackup, isql,
                                           fbsvcmgr or fbtracemgr; "@db" in args
                                           is replaced by the database
-  minibird status <db.fbdb>                show whether a server is running
+  minibird status <db.fbdb>                show whether a server is running, and
+                                          its clients (exit 0; 3: no server)
   minibird url <db.fbdb>                   print the running server's DATABASE_URL
   minibird env [--format sh|powershell|cmd|dotenv] <db.fbdb>
                                           print the running server's connection
@@ -350,43 +349,6 @@ func cmdTool(args []string) (int, error) {
 		toolArgs = append(toolArgs, a)
 	}
 	return exitCode(db.Tool(args[1], toolArgs, os.Stdin, os.Stdout, os.Stderr))
-}
-
-func cmdStatus(args []string) (int, error) {
-	if err := needArgs(args, 1, "status <db.fbdb>"); err != nil {
-		return 2, err
-	}
-	db, err := OpenDB(args[0], false, true)
-	if err != nil {
-		return 1, err
-	}
-	if err := db.Lock(); err == nil {
-		db.Unlock()
-		fmt.Printf("%s: no server (opened embedded by commands)\n", args[0])
-		return 0, nil
-	}
-	si, err := db.RunningServer()
-	if err != nil {
-		return 1, err
-	}
-	if si == nil {
-		if ei := db.RunningEmbedded(); ei != nil {
-			fmt.Printf("%s: open embedded by \"minibird run --embedded\" (pid %d), no server\n", args[0], ei.Minibird)
-			return 0, nil
-		}
-		fmt.Printf("%s: in use by another minibird process\n", args[0])
-		return 0, nil
-	}
-	fmt.Printf("%s: server pid %d on %s, database alias %q\n", args[0], si.PID,
-		net.JoinHostPort(si.ConnectHost(), strconv.Itoa(si.Port)), db.Alias())
-	if si.Command != "" {
-		owner := fmt.Sprintf("  started by \"minibird %s\" (pid %d)", si.Command, si.Minibird)
-		if t, err := time.Parse(time.RFC3339, si.Started); err == nil {
-			owner += fmt.Sprintf(", up %s", time.Since(t).Round(time.Second))
-		}
-		fmt.Println(owner)
-	}
-	return 0, nil
 }
 
 // serverOpts are serve's and run's flags.
