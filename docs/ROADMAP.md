@@ -3,6 +3,16 @@
 What's planned for minibird, and what's done. Released changes are in
 [CHANGELOG.md](CHANGELOG.md).
 
+## minibird and minipg
+
+minibird runs without a server by default: Firebird's engine is embedded in
+its tools, so `sql`, `dump`, `backup` and the rest open `data.fdb` directly,
+and nothing keeps running. minipg needs a PostgreSQL server for everything,
+which its commands start in the background and stop when idle. A minibird
+server (`serve`, `run`, `serve --detach`) is only for programs that connect
+over TCP; with `run --embedded`, programs whose driver loads Firebird's
+client library skip it too.
+
 ## Next
 
 Features minipg ([progrium/minipg](https://github.com/progrium/minipg),
@@ -24,6 +34,7 @@ it over TCP).
 
 | Item | Size | What |
 |---|---|---|
+| `minibird run --embedded` | Small | Your program opens the database itself, with no server or port, as with SQLite, through the bundled client library. **In progress.** Then `env --embedded` for a shell. |
 | `minibird clone` | Medium | `nbackup -L` freezes the database file while it's copied, so a running database can be copied consistently in seconds: test fixtures, a quick branch to try a migration on. minipg can only dump a running database or copy a stopped one. |
 | `minibird trace` | Medium | Live SQL statements with their timings through `fbtracemgr` and a ready-made trace configuration, for debugging an app. |
 | `minibird replica` | Large | Firebird 4+ replication keeps a read-only copy up to date, in another `.fbdb` or on another machine. No other single-file database ships with this. |

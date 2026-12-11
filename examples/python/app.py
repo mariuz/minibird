@@ -3,6 +3,10 @@ firebird-driver (pip install firebird-driver), which loads a Firebird client
 library: minibird's own, from MINIBIRD_CLIENT_LIB.
 
     minibird run app.fbdb -- python examples/python/app.py
+    minibird run --embedded app.fbdb -- python examples/python/app.py
+
+With --embedded there is no server: FIREBIRD_DSN is the database file, and the
+client library loads Firebird's engine into this process.
 """
 import os
 
@@ -12,9 +16,9 @@ from firebird.driver import connect, driver_config
 driver_config.fb_client_library.value = os.environ["MINIBIRD_CLIENT_LIB"]
 
 with connect(
-    os.environ["FIREBIRD_DSN"],  # host/port:database
+    os.environ["FIREBIRD_DSN"],  # host/port:database, or the file (--embedded)
     user=os.environ["ISC_USER"],
-    password=os.environ["ISC_PASSWORD"],
+    password=os.environ.get("ISC_PASSWORD"),
     charset="UTF8",
 ) as con:
     cur = con.cursor()
@@ -26,7 +30,11 @@ with connect(
     cur.execute("insert into py_example (name) values (?)", ("hello from Python",))
     con.commit()
     cur.execute(
-        "select name, rdb$get_context('SYSTEM', 'WIRE_CRYPT_PLUGIN') from py_example"
+        "select name, rdb$get_context('SYSTEM', 'WIRE_CRYPT_PLUGIN'), "
+        "rdb$get_context('SYSTEM', 'NETWORK_PROTOCOL') from py_example"
     )
-    name, cipher = cur.fetchone()
-    print(f"python: {name} (cipher: {cipher})")
+    name, cipher, protocol = cur.fetchone()
+    cur.close()
+    # No network protocol: the database was opened embedded (run --embedded).
+    how = "embedded" if protocol is None else f"cipher: {cipher}"
+    print(f"python: {name} ({how})")

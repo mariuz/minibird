@@ -183,6 +183,32 @@ check "$out" "^firebird://SYSDBA:.*@127.0.0.1:[0-9]*/app" "url"
 out=$(sh -c '. ./env.sh && echo "$FIREBIRD_DSN $ISC_USER"' 2>&1) || fail "sourcing env's output"
 check "$out" "^127.0.0.1/[0-9]*:app SYSDBA" "env"
 
+# run --embedded: no server; the command opens data.fdb itself through the
+# bundled client library (here the runtime's own isql), while minibird keeps
+# other commands and servers out.
+cat > embedded.sh <<'SH'
+lib=$(dirname "$MINIBIRD_CLIENT_LIB")
+if [ -x "$lib/isql.exe" ]; then isql="$lib/isql.exe"; else isql="$lib/../bin/isql"; fi
+echo "select count(*), coalesce(rdb\$get_context('SYSTEM', 'NETWORK_PROTOCOL'), 'none') from kinds;" |
+  "$isql" -q "$FIREBIRD_DSN"
+echo "url: ${DATABASE_URL:-unset}"
+"$1" status app.fbdb
+"$1" stop app.fbdb
+SH
+out=$("$B" run --embedded app.fbdb -- sh embedded.sh "$B" 2>&1) || true
+check "$out" "2 none" "run --embedded opens the database without a server"
+check "$out" "url: unset" "run --embedded gives no DATABASE_URL"
+check "$out" 'open embedded by "minibird run --embedded"' "status during run --embedded"
+check "$out" "free when its command ends" "stop leaves run --embedded alone"
+out=$("$B" run --embedded app.fbdb -- sh -c 'exit 5' 2>&1) && code=0 || code=$?
+[ "$code" = 5 ] || { echo "FAIL: run --embedded exited $code, not its command's 5"; echo "$out"; exit 1; }
+echo "ok: run --embedded passes the exit code"
+"$B" serve --detach --idle off app.fbdb >/dev/null
+out=$("$B" run --embedded app.fbdb -- true 2>&1) && code=0 || code=$?
+"$B" stop app.fbdb >/dev/null
+[ "$code" = 1 ] || { echo "FAIL: run --embedded beside a server exited $code"; echo "$out"; exit 1; }
+check "$out" "needs the database to itself" "run --embedded refuses a served database"
+
 # serve --detach, stop, logs: a background server outlives the command that
 # started it, and "stop" ends it cleanly.
 out=$("$B" serve --detach --idle off app.fbdb 2>&1) || fail "serve --detach"

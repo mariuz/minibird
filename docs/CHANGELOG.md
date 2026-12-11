@@ -2,6 +2,20 @@
 
 Each `## vX.Y.Z` section is used as the notes of that GitHub release.
 
+## Unreleased
+
+### New
+
+- **`minibird run --embedded app.fbdb -- <command>`** runs a program that
+  opens the database itself, with no server or port, as with SQLite. It gets
+  `FIREBIRD_DSN` (the database file), `FIREBIRD` (the database's Firebird
+  directory) and `MINIBIRD_CLIENT_LIB`, for drivers that load Firebird's
+  client library (Python's `firebird-driver`, PHP, C/C++, Delphi, Jaybird's
+  native mode). minibird keeps servers and other commands out meanwhile;
+  `status` and `stop` say who has the database.
+- The Python example reports `(embedded)` when it runs that way; CI runs it
+  both ways.
+
 ## v0.4.8 — 2026-12-11
 
 A server in the background: start it, follow its logs, stop it.
