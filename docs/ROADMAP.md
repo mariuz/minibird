@@ -20,10 +20,9 @@ PostgreSQL as one executable) has and minibird doesn't yet, in order:
 
 | # | Item | Size | Why |
 |---|---|---|---|
-| 1 | `minibird clone app.fbdb test.fbdb` | Medium | Copy a database while it runs (see below) |
-| 2 | `status`: clients, exit code 3 when stopped | Small | Scriptable status, as minipg's |
-| 3 | `FIREBIRD_USER` / `FIREBIRD_PASSWORD` at `init` | Small | The same variables as Firebird's official Docker image |
-| 4 | `init --firebird 4\|6`, `versions`, `fetch` | Medium | A database on another Firebird line, with the downloads `upgrade-db` already does |
+| 1 | `status`: clients, exit code 3 when stopped | Small | Scriptable status, as minipg's |
+| 2 | `FIREBIRD_USER` / `FIREBIRD_PASSWORD` at `init` | Small | The same variables as Firebird's official Docker image |
+| 3 | `init --firebird 4\|6`, `versions`, `fetch` | Medium | A database on another Firebird line, with the downloads `upgrade-db` already does |
 
 Left out on purpose: several databases per directory (Firebird keeps one
 database per file), password-less `--trust` logins (Firebird has nothing like
@@ -34,7 +33,6 @@ it over TCP).
 | Item | Size | What |
 |---|---|---|
 | `minibird env --embedded` | Small | The `run --embedded` variables for a shell, as `env` gives a server's. |
-| `minibird clone` | Medium | `nbackup -L` freezes the database file while it's copied, so a running database can be copied consistently in seconds: test fixtures, a quick branch to try a migration on. minipg can only dump a running database or copy a stopped one. |
 | `minibird trace` | Medium | Live SQL statements with their timings through `fbtracemgr` and a ready-made trace configuration, for debugging an app. |
 | `minibird replica` | Large | Firebird 4+ replication keeps a read-only copy up to date, in another `.fbdb` or on another machine. No other single-file database ships with this. |
 | Browser demo with firebird-wasm | Medium | Firebird compiled to WebAssembly runs in the browser: a demo page where visitors try minibird's SQL without installing anything, like minipg's in-browser demo. Needs firebird-wasm's build and a page on GitHub Pages. |
@@ -77,6 +75,7 @@ Firebird 5 database) are in place. When Firebird 6.0 is released:
 
 | Item | Release |
 |---|---|
+| `minibird clone`: copy a running database with nbackup | next |
 | `minibird prune`; *Testing in CI* in the README | v0.4.10 |
 | `run --embedded`: programs open the database without a server | v0.4.9 |
 | `serve --detach`, `stop`, `logs`; `status` shows who started the server | v0.4.8 |

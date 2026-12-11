@@ -296,4 +296,31 @@ check "$("$B" prune 2>&1)" "Nothing to remove" "prune with nothing to remove"
 out=$(echo 'select count(*) from kinds;' | "$B" app.fbdb -q 2>&1) || fail "query after prune"
 check "$out" " 2" "the database works after prune"
 
+# clone: a database nobody has open is copied as a file; a served one by its
+# server (nbackup), consistently while a client keeps writing.
+out=$("$B" clone app.fbdb cold.fbdb 2>&1) || fail "clone"
+check "$out" "Cloned app.fbdb to cold.fbdb (.*, copied in" "clone a stopped database"
+check "$(echo 'select count(*) from kinds;' | "$B" cold.fbdb -q 2>&1)" " 2" "the clone has the data"
+check "$("$B" clone app.fbdb cold.fbdb 2>&1 || true)" "already exists" "clone refuses an existing database"
+"$B" sql app.fbdb -q >/dev/null <<'SQL'
+create table big (id int, pad varchar(200));
+commit;
+set term ^;
+execute block as declare i int = 0; begin while (i < 200000) do begin insert into big values (:i, lpad('', 200, 'x')); i = i + 1; end end^
+set term ;^
+commit;
+SQL
+"$B" serve --detach app.fbdb >/dev/null || fail "serve --detach for clone"
+(for i in $(seq 1 40); do echo "insert into big values (-$i, 'w'); commit;" | "$B" app.fbdb -q >/dev/null 2>&1 || exit 1; done) &
+writer=$!
+out=$("$B" clone app.fbdb live.fbdb 2>&1) || fail "clone while served"
+wait "$writer" || fail "the writer failed during clone"
+check "$out" "copied by its running server" "clone a database while its server runs and a client writes"
+n=$(echo 'select count(*) from big where id >= 0;' | "$B" live.fbdb -q 2>&1)
+check "$n" " 200000" "the live clone is complete"
+"$B" stop app.fbdb >/dev/null
+check "$("$B" tool app.fbdb gstat -h @db 2>&1)" "Attributes.*force write$" "the source is out of backup state"
+[ ! -e app.fbdb/data.fdb.delta ] || { echo "FAIL: a delta file is left"; exit 1; }
+echo 'drop table big; commit;' | "$B" app.fbdb -q >/dev/null
+
 echo "all passed"

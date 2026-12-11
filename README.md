@@ -274,6 +274,7 @@ minibird dump [--schema-only | --data-only] [--table T]... [-o file] <db.fbdb>
                                         print the schema and data as SQL
 minibird csv [--no-header] [-o file] <db.fbdb> <table | "SELECT ...">
                                         print a table or query as CSV
+minibird clone <db.fbdb> <new.fbdb>      copy a database, also while it runs
 minibird backup <db.fbdb> <file.fbk>     back up with gbak
 minibird restore [--replace] <file.fbk | file.sql | -> <db.fbdb>
                                         restore a backup or load an SQL script
@@ -430,6 +431,25 @@ from a *newer* Firebird than yours is refused: use a newer minibird.
 
 This is tested in CI against the latest Firebird 6 development snapshot:
 Firebird 6 isn't released yet, so minibird itself still ships Firebird 5.
+
+### Copying a database: `clone`
+
+```bash
+minibird clone app.fbdb test.fbdb     # Cloned app.fbdb to test.fbdb (14 MB, copied by its running server in 0.2 s)
+```
+
+`clone` makes a new database directory with a copy of the data, for a test
+fixture or a branch to try a migration on. It works while the database is in
+use: when a server runs, the server copies the database itself with
+Firebird's `nbackup` (a level-0 backup through the service manager), which
+keeps the copy consistent while clients go on writing; their changes meanwhile
+go to a delta file and are merged back when the copy ends. A database with no
+server is copied as a file. A database that `run --embedded` has open can't
+be cloned until that ends.
+
+The copy gets its own password, and the source's `firebird.conf` settings,
+but not its fixed port or `--listen` address. Like `restore`, it starts a new
+security database: users made with `CREATE USER` in the source aren't copied.
 
 ### Exporting data
 

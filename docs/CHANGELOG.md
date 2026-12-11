@@ -2,6 +2,15 @@
 
 Each `## vX.Y.Z` section is used as the notes of that GitHub release.
 
+## Unreleased
+
+### New
+
+- **`minibird clone app.fbdb test.fbdb`** copies a database into a new one,
+  also while it runs: the running server copies it with Firebird's `nbackup`,
+  consistently while clients keep writing; a database with no server is
+  copied as a file. For test fixtures, or a branch to try a migration on.
+
 ## v0.4.10 — 2026-12-11
 
 A command to clean old Firebird runtimes out of the cache, and a recipe for

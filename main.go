@@ -43,6 +43,7 @@ Usage:
                                           print the schema and data as SQL
   minibird csv [--no-header] [-o file] <db.fbdb> <table | "SELECT ...">
                                           print a table or query as CSV
+  minibird clone <db.fbdb> <new.fbdb>      copy a database, also while it runs
   minibird backup <db.fbdb> <file.fbk>     back up with gbak
   minibird restore [--replace] <file.fbk | file.sql | -> <db.fbdb>
                                           restore a gbak backup, or load an SQL
@@ -144,6 +145,8 @@ func runMain(args []string) (int, error) {
 		return cmdLogs(rest)
 	case "prune":
 		return cmdPrune(rest)
+	case "clone":
+		return cmdClone(rest)
 	case "url":
 		return cmdURL(rest)
 	case "env":
