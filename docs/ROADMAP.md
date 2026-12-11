@@ -10,13 +10,12 @@ PostgreSQL as one executable) has and minibird doesn't yet, in order:
 
 | # | Item | Size | Why |
 |---|---|---|---|
-| 1 | `minibird url`, `minibird env`; `restore` loads SQL scripts | Small | Connect any shell, IDE or `.env` file to a running server; `dump` and `restore` pair up. **In progress.** |
-| 2 | `serve --detach` (idle stop on by default), `stop`, `logs [-f]` | Medium | A background server without a second terminal, as minipg starts one for its commands; makes `url` / `env` useful on their own |
-| 3 | `minibird prune`; a *Testing in CI* README section | Small | Each update leaves the previous Firebird runtime in the cache; a GitHub Actions recipe (`init` + `run -- go test`, cached runtime) |
-| 4 | `minibird clone app.fbdb test.fbdb` | Medium | Copy a database while it runs (see below) |
-| 5 | `status`: clients, uptime, exit code 3 when stopped | Small | Scriptable status, as minipg's |
-| 6 | `FIREBIRD_USER` / `FIREBIRD_PASSWORD` at `init` | Small | The same variables as Firebird's official Docker image |
-| 7 | `init --firebird 4\|6`, `versions`, `fetch` | Medium | A database on another Firebird line, with the downloads `upgrade-db` already does |
+| 1 | `serve --detach` (idle stop on by default), `stop`, `logs [-f]` | Medium | A background server without a second terminal, as minipg starts one for its commands; makes `url` / `env` useful on their own |
+| 2 | `minibird prune`; a *Testing in CI* README section | Small | Each update leaves the previous Firebird runtime in the cache; a GitHub Actions recipe (`init` + `run -- go test`, cached runtime) |
+| 3 | `minibird clone app.fbdb test.fbdb` | Medium | Copy a database while it runs (see below) |
+| 4 | `status`: clients, uptime, exit code 3 when stopped | Small | Scriptable status, as minipg's |
+| 5 | `FIREBIRD_USER` / `FIREBIRD_PASSWORD` at `init` | Small | The same variables as Firebird's official Docker image |
+| 6 | `init --firebird 4\|6`, `versions`, `fetch` | Medium | A database on another Firebird line, with the downloads `upgrade-db` already does |
 
 Left out on purpose: several databases per directory (Firebird keeps one
 database per file), password-less `--trust` logins (Firebird has nothing like
@@ -69,7 +68,8 @@ Firebird 5 database) are in place. When Firebird 6.0 is released:
 
 | Item | Release |
 |---|---|
-| `livecheck` in the Homebrew formula | unreleased (formula only) |
+| `minibird url`, `minibird env`; `restore` loads SQL scripts | v0.4.7 |
+| `livecheck` in the Homebrew formula; architecture diagram | v0.4.7 |
 | `minibird upgrade-db` across Firebird versions | v0.4.6 |
 | `serve --idle`: stop the server when no one is connected | v0.4.5 |
 | Data export (`dump`, `csv`) and tested driver examples (Go, Python, Node) | v0.4.4 |

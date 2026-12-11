@@ -2,7 +2,9 @@
 
 Each `## vX.Y.Z` section is used as the notes of that GitHub release.
 
-## Unreleased
+## v0.4.7 — 2026-12-11
+
+Connect any tool to a running server, and restore SQL dumps.
 
 ### New
 
@@ -27,8 +29,14 @@ Each `## vX.Y.Z` section is used as the notes of that GitHub release.
   with ChaCha64 like Firebird's own clients (before, only Arc4); CI checks
   that.
 - The Homebrew formula has a `livecheck` block: `brew livecheck minibird`
-  reports the latest release. The tap's formula has it already; no new
-  binaries.
+  reports the latest release.
+- The README's *How it works* has an architecture diagram, and
+  [`docs/ROADMAP.md`](ROADMAP.md) lists what's planned.
+
+### Upgrading
+
+`minibird update`, `brew upgrade minibird`, or the install script.
+Databases are unchanged.
 
 ## v0.4.6 — 2026-12-04
 
