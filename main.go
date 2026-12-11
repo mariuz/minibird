@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -37,12 +38,17 @@ Usage:
   minibird csv [--no-header] [-o file] <db.fbdb> <table | "SELECT ...">
                                           print a table or query as CSV
   minibird backup <db.fbdb> <file.fbk>     back up with gbak
-  minibird restore [--replace] <file.fbk> <db.fbdb>
-                                          restore a gbak backup
+  minibird restore [--replace] <file.fbk | file.sql | -> <db.fbdb>
+                                          restore a gbak backup, or load an SQL
+                                          script ("dump" output; "-" = stdin)
   minibird tool <db.fbdb> <program> [args] run gbak, gfix, gstat, nbackup, isql,
                                           fbsvcmgr or fbtracemgr; "@db" in args
                                           is replaced by the database
   minibird status <db.fbdb>                show whether a server is running
+  minibird url <db.fbdb>                   print the running server's DATABASE_URL
+  minibird env [--format sh|powershell|cmd|dotenv] <db.fbdb>
+                                          print the running server's connection
+                                          settings: eval "$(minibird env app.fbdb)"
   minibird passwd [--stdin] <db.fbdb>      give the database's user a new password
                                           (random, or read from standard input)
   minibird upgrade-db [--check] [--force] [--from old-minibird] <db.fbdb>
@@ -66,7 +72,7 @@ Once a day minibird checks for a newer release in the background and says
 so; MINIBIRD_AUTO_UPDATE=1 installs it instead, MINIBIRD_NO_UPDATE_CHECK=1
 turns the check off.
 
-Environment for "run": DATABASE_URL, FIREBIRD_DSN, FIREBIRD_HOST,
+Environment for "run" (and printed by "env"): DATABASE_URL, FIREBIRD_DSN, FIREBIRD_HOST,
 FIREBIRD_PORT, FIREBIRD_DATABASE, ISC_USER, ISC_PASSWORD, MINIBIRD_CLIENT_LIB.
 `
 
@@ -124,6 +130,10 @@ func runMain(args []string) (int, error) {
 		return cmdTool(rest)
 	case "status":
 		return cmdStatus(rest)
+	case "url":
+		return cmdURL(rest)
+	case "env":
+		return cmdEnv(rest)
 	case "dump":
 		return cmdDump(rest)
 	case "csv":
@@ -229,15 +239,19 @@ func cmdRestore(args []string) (int, error) {
 		return 2, err
 	}
 	args = fs.Args()
-	if err := needArgs(args, 2, "restore [--replace] <file.fbk> <db.fbdb>"); err != nil {
+	if err := needArgs(args, 2, "restore [--replace] <file.fbk | file.sql | -> <db.fbdb>"); err != nil {
 		return 2, err
 	}
-	in, err := filepath.Abs(args[0])
-	if err != nil {
-		return 1, err
-	}
-	if _, err := os.Stat(in); err != nil {
-		return 1, err
+	in := args[0]
+	script := in == "-" || strings.EqualFold(filepath.Ext(in), ".sql")
+	if in != "-" {
+		var err error
+		if in, err = filepath.Abs(in); err != nil {
+			return 1, err
+		}
+		if _, err := os.Stat(in); err != nil {
+			return 1, err
+		}
 	}
 	db, err := OpenDB(args[1], true, false)
 	if err != nil {
@@ -250,14 +264,50 @@ func cmdRestore(args []string) (int, error) {
 	if err := db.prepareRoot(db.Cfg.Port, Listen{}); err != nil {
 		return 1, err
 	}
+	exists := fileExists(db.DataPath())
+	if exists && !*replace {
+		return 1, fmt.Errorf("%s has data; use --replace", args[1])
+	}
+	if script {
+		return loadScript(db, in)
+	}
 	mode := "-c"
-	if _, err := os.Stat(db.DataPath()); err == nil {
-		if !*replace {
-			return 1, fmt.Errorf("%s has data; use --replace", args[1])
-		}
+	if exists {
 		mode = "-rep"
 	}
 	return exitCode(db.Tool("gbak", []string{mode, in, db.DataPath()}, nil, os.Stdout, os.Stderr))
+}
+
+// loadScript builds the database from an SQL script ("-" = standard input):
+// a new, empty database next to data.fdb runs it, stopping at the first
+// error, and replaces data.fdb only if it all succeeded.
+func loadScript(db *DB, in string) (int, error) {
+	src := io.Reader(os.Stdin)
+	if in != "-" {
+		f, err := os.Open(in)
+		if err != nil {
+			return 1, err
+		}
+		defer f.Close()
+		src = f
+	}
+	tmp := filepath.Join(db.runDir(), "restore.fdb")
+	os.Remove(tmp)
+	defer os.Remove(tmp)
+	create := fmt.Sprintf("create database '%s' default character set %s;\ncommit;\n",
+		strings.ReplaceAll(tmp, "'", "''"), db.Cfg.Charset)
+	if err := db.isqlScript("", create); err != nil {
+		return 1, fmt.Errorf("creating the database: %w", err)
+	}
+	// -b: stop at the first error; isql's own messages go to the terminal.
+	if err := db.Tool("isql", []string{"-q", "-b", "-ch", "UTF8", tmp}, src, os.Stdout, os.Stderr); err != nil {
+		code, _ := exitCode(err)
+		return code, fmt.Errorf("loading the script stopped at an error; %s is unchanged", db.Dir)
+	}
+	if err := os.Rename(tmp, db.DataPath()); err != nil {
+		return 1, err
+	}
+	return 0, nil
 }
 
 var tools = map[string]bool{"gbak": true, "gfix": true, "gstat": true, "nbackup": true,

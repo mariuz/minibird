@@ -4,6 +4,25 @@ Each `## vX.Y.Z` section is used as the notes of that GitHub release.
 
 ## Unreleased
 
+### New
+
+- **`minibird url <db.fbdb>`** prints the running server's `DATABASE_URL`,
+  and **`minibird env <db.fbdb>`** its connection settings (the variables
+  `run` sets) for a shell: `eval "$(minibird env app.fbdb)"`.
+  `--format powershell` (the default on Windows), `cmd` or `dotenv` (for a
+  `.env` file).
+- **`minibird restore` loads SQL scripts**: a `.sql` file, or `-` for
+  standard input, such as `minibird dump` output. The script runs in a new
+  database and replaces the data only if all of it succeeded.
+
+### Changed
+
+- `DATABASE_URL` escapes the user and password as URLs require, so a
+  password set with `passwd --stdin` containing `@`, `:` or `/` no longer
+  breaks it.
+
+### Other
+
 - The Homebrew formula has a `livecheck` block: `brew livecheck minibird`
   reports the latest release. The tap's formula has it already; no new
   binaries.

@@ -132,20 +132,3 @@ func tail(path string, n int) string {
 	}
 	return strings.Join(lines, "\n")
 }
-
-// ClientEnv is the environment for an application using the server.
-func (db *DB) ClientEnv(host string, port int) []string {
-	env := withoutVars(os.Environ(), "ISC_USER", "ISC_PASSWORD", "FIREBIRD_HOST", "FIREBIRD_PORT",
-		"FIREBIRD_DATABASE", "FIREBIRD_DSN", "DATABASE_URL", "MINIBIRD_CLIENT_LIB")
-	alias := db.Alias()
-	return append(env,
-		"ISC_USER="+db.Cfg.User,
-		"ISC_PASSWORD="+db.Cfg.Password,
-		"FIREBIRD_HOST="+host,
-		"FIREBIRD_PORT="+strconv.Itoa(port),
-		"FIREBIRD_DATABASE="+alias,
-		fmt.Sprintf("FIREBIRD_DSN=%s/%d:%s", fbHost(host), port, alias),
-		fmt.Sprintf("DATABASE_URL=firebird://%s:%s@%s/%s", db.Cfg.User, db.Cfg.Password, net.JoinHostPort(host, strconv.Itoa(port)), alias),
-		"MINIBIRD_CLIENT_LIB="+filepath.Join(db.rt, clientLib),
-	)
-}

@@ -152,6 +152,37 @@ out=$("$B" csv --no-header app.fbdb "select count(*) from kinds" 2>&1) || fail "
 [ "$(echo "$out" | tr -d '\r')" = "2" ] || { echo "FAIL: csv query gave $out"; exit 1; }
 echo "ok: csv of a query"
 
+# restore from SQL: a dump loads into a new database; a failing script
+# leaves the data as it was.
+out=$("$B" restore one.sql copy3.fbdb 2>&1) || fail "restore one.sql"
+out=$("$B" csv --no-header copy3.fbdb "select count(*) from kinds" 2>&1) || fail "csv of the restored dump"
+[ "$(echo "$out" | tr -d '\r')" = "2" ] || { echo "FAIL: the restored dump has $out rows"; exit 1; }
+echo "ok: restore loads a dump"
+printf 'insert into kinds (t) values (3);\ninsert into nope values (1);\n' > broken.sql
+set +e
+out=$("$B" restore --replace broken.sql copy3.fbdb 2>&1)
+code=$?
+set -e
+[ "$code" != 0 ] || { echo "FAIL: restoring a broken script succeeded"; echo "$out"; exit 1; }
+check "$out" "unchanged" "a failing script is reported"
+out=$("$B" csv --no-header copy3.fbdb "select count(*) from kinds" 2>&1) || fail "csv after the failed restore"
+[ "$(echo "$out" | tr -d '\r')" = "2" ] || { echo "FAIL: a failed restore changed the data: $out rows"; exit 1; }
+echo "ok: a failed restore changes nothing"
+out=$("$B" restore --replace - copy3.fbdb < one.sql 2>&1) || fail "restore from standard input"
+echo "ok: restore reads a script from standard input"
+
+# url, env: the running server's connection settings.
+set +e
+out=$("$B" url app.fbdb 2>&1)
+code=$?
+set -e
+[ "$code" = 1 ] || { echo "FAIL: url without a server exited $code"; echo "$out"; exit 1; }
+check "$out" "minibird serve" "url without a server says how to start one"
+out=$("$B" run app.fbdb -- sh -c '"$0" url app.fbdb; "$0" env --format sh app.fbdb > env.sh' "$B" 2>&1) || fail "url and env from run"
+check "$out" "^firebird://SYSDBA:.*@127.0.0.1:[0-9]*/app" "url"
+out=$(sh -c '. ./env.sh && echo "$FIREBIRD_DSN $ISC_USER"' 2>&1) || fail "sourcing env's output"
+check "$out" "^127.0.0.1/[0-9]*:app SYSDBA" "env"
+
 # serve --idle: stays up while a client is connected, stops once none has
 # been for the idle time.
 "$B" serve --idle 3s app.fbdb > serve.out 2>&1 &

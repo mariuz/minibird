@@ -176,10 +176,14 @@ minibird dump [--schema-only | --data-only] [--table T]... [-o file] <db.fbdb>
 minibird csv [--no-header] [-o file] <db.fbdb> <table | "SELECT ...">
                                         print a table or query as CSV
 minibird backup <db.fbdb> <file.fbk>     back up with gbak
-minibird restore [--replace] <file.fbk> <db.fbdb>
+minibird restore [--replace] <file.fbk | file.sql | -> <db.fbdb>
+                                        restore a backup or load an SQL script
 minibird tool <db.fbdb> <program> [args] gbak, gfix, gstat, nbackup, isql,
                                         fbsvcmgr, fbtracemgr; "@db" = the database
 minibird status <db.fbdb>
+minibird url <db.fbdb>                   the running server's DATABASE_URL
+minibird env [--format sh|powershell|cmd|dotenv] <db.fbdb>
+                                        the running server's connection settings
 minibird passwd [--stdin] <db.fbdb>      give the database's user a new password
 minibird version
 minibird update [--check] [--force] [vX.Y.Z]
@@ -302,14 +306,20 @@ Firebird 6 isn't released yet, so minibird itself still ships Firebird 5.
 ### Exporting data
 
 `minibird dump` writes the database as SQL: the schema (`isql -x`) with the
-rows as `INSERT` statements, and the sequence and identity values. Load it
-into a new database with isql:
+rows as `INSERT` statements, and the sequence and identity values.
+`minibird restore` loads it into a new database:
 
 ```bash
 minibird dump app.fbdb > app.sql               # or -o app.sql
-minibird init copy.fbdb
-minibird sql copy.fbdb -q -b -i app.sql        # -b: stop at the first error
+minibird restore app.sql copy.fbdb             # a .sql file, or "-" for standard input
+minibird restore --replace app.sql copy.fbdb   # over existing data
 ```
+
+`restore` runs a script (a file ending in `.sql`, or `-`) in a new, empty
+database and stops at the first error; only when all of it succeeded does
+the new database replace `data.fdb`, so a failing script leaves the data as
+it was. Any other file is taken as a `gbak` backup. To run a script against
+the existing data instead, use `minibird sql app.fbdb -q -b -i script.sql`.
 
 The rows go in after the tables and before indexes, foreign keys and
 triggers, so they load in any order and no trigger changes them.
@@ -379,6 +389,27 @@ Firebird.attach({ host: process.env.FIREBIRD_HOST, port: Number(process.env.FIRE
   database: process.env.FIREBIRD_DATABASE, user: process.env.ISC_USER,
   password: process.env.ISC_PASSWORD, encoding: 'UTF8' }, (err, db) => { /* ... */ });
 ```
+
+### Connecting from a shell or another tool
+
+While a server runs (`minibird serve`), `minibird url` prints its
+`DATABASE_URL` and `minibird env` the variables `run` sets, ready for a
+shell, an IDE or a `.env` file:
+
+```bash
+minibird serve app.fbdb &                       # or in another terminal
+eval "$(minibird env app.fbdb)"                 # sh, bash, zsh
+minibird url app.fbdb                           # firebird://SYSDBA:...@127.0.0.1:34421/app
+minibird env --format dotenv app.fbdb > .env    # for Docker Compose, dotenv libraries
+```
+
+```powershell
+minibird env app.fbdb | Invoke-Expression       # PowerShell (the default format on Windows)
+```
+
+`--format` is `sh`, `powershell`, `cmd` (`set "NAME=value"` lines for a
+batch file) or `dotenv`. The user and password in `DATABASE_URL` are
+URL-escaped. Without a running server, both commands say how to start one.
 
 ## Building
 
