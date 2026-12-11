@@ -65,3 +65,10 @@ func stopStaleServer(pid int) {
 	}
 	syscall.Kill(pid, syscall.SIGKILL)
 }
+
+// startDetached starts cmd in its own session: no terminal, so closing the
+// one minibird ran in doesn't stop it.
+func startDetached(cmd *exec.Cmd) error {
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	return cmd.Start()
+}

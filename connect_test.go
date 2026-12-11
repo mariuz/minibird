@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestDatabaseURL(t *testing.T) {
@@ -39,5 +40,24 @@ func TestWriteEnv(t *testing.T) {
 	}
 	if err := writeEnv(&b, "cmd", []string{"A=100%"}); err == nil {
 		t.Error("writeEnv(cmd) took a %")
+	}
+}
+
+func TestShortDuration(t *testing.T) {
+	cases := map[string]string{"10m": "10m", "1h": "1h", "1h30m": "1h30m", "90s": "1m30s", "30s": "30s", "2h0m30s": "2h0m30s"}
+	for in, want := range cases {
+		d, _ := time.ParseDuration(in)
+		if got := shortDuration(d); got != want {
+			t.Errorf("shortDuration(%s) = %s, want %s", in, got, want)
+		}
+	}
+}
+
+func TestLastLines(t *testing.T) {
+	if got := lastLines("a\r\nb\nc\n\n", 2); got != "b\nc\n" {
+		t.Errorf("lastLines = %q", got)
+	}
+	if got := lastLines("\n", 5); got != "" {
+		t.Errorf("lastLines of nothing = %q", got)
 	}
 }

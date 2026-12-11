@@ -24,7 +24,9 @@ type Server struct {
 // StartServer starts the database's server. The caller holds the lock.
 // port 0 takes the configured port, or a free one; listen "" takes the
 // configured address, or 127.0.0.1.
-func (db *DB) StartServer(port int, listen string) (*Server, error) {
+// command ("serve", "run") is recorded in run/server.json for "stop" and
+// "status".
+func (db *DB) StartServer(port int, listen, command string) (*Server, error) {
 	if db.lock == nil {
 		return nil, errInUse
 	}
@@ -87,7 +89,8 @@ func (db *DB) StartServer(port int, listen string) (*Server, error) {
 			return nil, fmt.Errorf("firebird server did not listen on %s:\n%s", addr, tail(logPath, 20))
 		}
 	}
-	data, _ := json.Marshal(ServerInfo{PID: cmd.Process.Pid, Port: port, Host: l.LocalHost()})
+	data, _ := json.Marshal(ServerInfo{PID: cmd.Process.Pid, Port: port, Host: l.LocalHost(),
+		Minibird: os.Getpid(), Command: command, Started: time.Now().Format(time.RFC3339)})
 	if err := os.WriteFile(db.serverJSON(), data, 0o600); err != nil {
 		s.Stop()
 		return nil, err

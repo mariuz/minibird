@@ -171,3 +171,18 @@ func closeServerWindows(pid uint32) int {
 
 // Servers end with minibird (job object): nothing is left to stop.
 func stopStaleServer(pid int) {}
+
+// startDetached starts cmd without a console, outside the caller's job
+// where the job allows that, so closing the console minibird ran in
+// doesn't stop it.
+func startDetached(cmd *exec.Cmd) error {
+	flags := uint32(windows.DETACHED_PROCESS | windows.CREATE_NEW_PROCESS_GROUP)
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: flags | windows.CREATE_BREAKAWAY_FROM_JOB}
+	first := *cmd // an unstarted copy, for the second try
+	if err := cmd.Start(); err == nil {
+		return nil
+	}
+	*cmd = first
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: flags}
+	return cmd.Start()
+}

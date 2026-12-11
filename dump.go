@@ -27,7 +27,7 @@ func (db *DB) connectSQL() (conn *sql.DB, closeAll func(), err error) {
 	var tmp *Server
 	switch err := db.Lock(); {
 	case err == nil:
-		if tmp, err = db.StartServer(0, "127.0.0.1"); err != nil {
+		if tmp, err = db.StartServer(0, "127.0.0.1", "dump"); err != nil {
 			db.Unlock()
 			return nil, nil, err
 		}

@@ -42,6 +42,11 @@ type ServerInfo struct {
 	PID  int    `json:"pid"`
 	Port int    `json:"port"`
 	Host string `json:"host,omitempty"` // where local clients connect; "" is 127.0.0.1
+	// The minibird process that started the server, and its command
+	// ("serve" or "run"); empty in files from minibird 0.4.7 and older.
+	Minibird int    `json:"minibird,omitempty"`
+	Command  string `json:"command,omitempty"`
+	Started  string `json:"started,omitempty"` // RFC 3339
 }
 
 // ConnectHost is where this machine's clients reach the server.

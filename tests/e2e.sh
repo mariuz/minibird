@@ -183,11 +183,42 @@ check "$out" "^firebird://SYSDBA:.*@127.0.0.1:[0-9]*/app" "url"
 out=$(sh -c '. ./env.sh && echo "$FIREBIRD_DSN $ISC_USER"' 2>&1) || fail "sourcing env's output"
 check "$out" "^127.0.0.1/[0-9]*:app SYSDBA" "env"
 
+# serve --detach, stop, logs: a background server outlives the command that
+# started it, and "stop" ends it cleanly.
+out=$("$B" serve --detach --idle off app.fbdb 2>&1) || fail "serve --detach"
+check "$out" "in the background" "serve --detach"
+check "$("$B" status app.fbdb)" 'started by "minibird serve"' "status names the background server's minibird"
+out=$(echo 'select count(*) from kinds;' | "$B" app.fbdb -q 2>&1) || fail "a query through the background server"
+check "$out" " 2" "commands use the background server"
+set +e
+out=$("$B" serve --detach app.fbdb 2>&1)
+code=$?
+set -e
+[ "$code" = 1 ] || { echo "FAIL: a second serve --detach exited $code"; echo "$out"; exit 1; }
+check "$out" "already has a server" "a second serve --detach is refused"
+check "$("$B" logs app.fbdb 2>&1)" "serve.log" "logs"
+out=$("$B" stop app.fbdb 2>&1) || fail "stop"
+check "$out" "Stopped" "stop"
+check "$("$B" status app.fbdb)" "no server" "stopped"
+if servers_running; then echo "FAIL: a Firebird server is still running after stop"; exit 1; fi
+check "$("$B" logs app.fbdb 2>&1)" "Stopping (minibird stop)" "logs show the stop"
+check "$("$B" stop app.fbdb 2>&1)" "no server is running" "stop without a server"
+set +e
+out=$("$B" run app.fbdb -- "$B" stop app.fbdb 2>&1)
+code=$?
+set -e
+[ "$code" = 1 ] || { echo "FAIL: stop of run's server exited $code"; echo "$out"; exit 1; }
+check "$out" "minibird run" "stop leaves run's server alone"
+out=$("$B" serve --detach --idle 2s app.fbdb 2>&1) || fail "serve --detach --idle 2s"
+for _ in $(seq 1 30); do "$B" status app.fbdb | grep -q "no server" && break; sleep 1; done
+check "$("$B" status app.fbdb)" "no server" "a background server stops when idle"
+check "$("$B" logs app.fbdb 2>&1)" "No clients for" "logs show the idle stop"
+
 # serve --idle: stays up while a client is connected, stops once none has
 # been for the idle time.
 "$B" serve --idle 3s app.fbdb > serve.out 2>&1 &
 serve_pid=$!
-for _ in $(seq 1 50); do grep -q "Ctrl-C stops it" serve.out 2>/dev/null && break; sleep 0.2; done
+for _ in $(seq 1 50); do grep -q "stops it" serve.out 2>/dev/null && break; sleep 0.2; done
 out=$( (echo "select 1 from rdb\$database;"; sleep 6) | "$B" app.fbdb -q 2>&1 )
 if grep -q "Statement failed" <<<"$out"; then echo "FAIL: serve --idle cut a connected client off"; echo "$out"; cat serve.out; exit 1; fi
 check "$("$B" status app.fbdb)" "server pid" "serve --idle stays up while a client is connected"

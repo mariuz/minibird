@@ -2,6 +2,26 @@
 
 Each `## vX.Y.Z` section is used as the notes of that GitHub release.
 
+## Unreleased
+
+### New
+
+- **`minibird serve --detach`** runs the server in the background and returns
+  once it listens, printing how to connect. It stops by itself after 10
+  minutes without clients (`--idle` changes that; `--idle off` never) and
+  keeps running when the terminal closes.
+- **`minibird stop <db.fbdb>`** stops a server started by `serve`, in the
+  background or in a terminal, and waits until it has.
+- **`minibird logs [-f] [-n LINES] <db.fbdb>`** shows, or follows, the
+  background server's messages and Firebird's `firebird.log`.
+- `minibird status` says which `minibird` command started the server, its
+  pid and the server's uptime.
+
+### Changed
+
+- `serve` prints `DATABASE_URL` escaped, as `url` and `env` do.
+- `--idle off` (or `0`) is accepted, meaning no idle stop.
+
 ## v0.4.7 — 2026-12-11
 
 Connect any tool to a running server, and restore SQL dumps.

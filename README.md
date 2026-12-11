@@ -203,8 +203,11 @@ holds it and serves the database, the command connects to that server.
 ```
 minibird <db.fbdb> [isql options]        open an SQL shell (creates the database)
 minibird init <db.fbdb>                  create a database
-minibird serve [--port N] [--listen ADDR] [--idle DURATION] <db.fbdb>
-                                        run a server until Ctrl-C (or idle)
+minibird serve [--port N] [--listen ADDR] [--idle DURATION] [--detach] <db.fbdb>
+                                        run a server until Ctrl-C (or idle);
+                                        --detach: in the background
+minibird stop <db.fbdb>                  stop the database's server
+minibird logs [-f] [-n LINES] <db.fbdb>  show (or follow) its logs
 minibird run [--port N] [--listen ADDR] <db.fbdb> -- <command> [args]
 minibird sql <db.fbdb> [isql options]    open an SQL shell
 minibird schema <db.fbdb>                print the database's DDL (isql -x)
@@ -252,6 +255,33 @@ minibird tool app.fbdb gfix -sweep @db         # sweep
 minibird tool app.fbdb nbackup -B 0 @db full.nbk
 minibird run app.fbdb -- python -c 'import os; print(os.environ["DATABASE_URL"])'
 ```
+
+### Running a server in the background
+
+`serve --detach` starts the server in the background and returns once it
+listens, so you don't need a second terminal:
+
+```bash
+minibird serve --detach app.fbdb       # prints DATABASE_URL and the isql command
+eval "$(minibird env app.fbdb)"         # connect this shell's programs
+minibird status app.fbdb                # pid, port, who started it, uptime
+minibird logs -f app.fbdb               # follow its logs (Ctrl-C ends)
+minibird stop app.fbdb
+```
+
+A background server stops by itself after 10 minutes without clients;
+`--idle 1h` changes that and `--idle off` keeps it running until
+`minibird stop`. It keeps running when the terminal closes, and other
+`minibird` commands on the database use it as they use any server.
+
+`minibird stop` stops a server started by `serve`, in the background or in a
+terminal, and waits until it has. It leaves alone the server of a
+`minibird run`, which stops when its command ends.
+
+`minibird logs` shows the last lines (`-n`, 40 by default) of the
+database's logs: `run/serve.log` (what a background `serve` printed: when it
+started and stopped, and why) and Firebird's `run/root/firebird.log`
+(connection errors and the like); `-f` keeps printing new lines.
 
 ### Stopping an idle server
 

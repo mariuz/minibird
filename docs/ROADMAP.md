@@ -10,7 +10,7 @@ PostgreSQL as one executable) has and minibird doesn't yet, in order:
 
 | # | Item | Size | Why |
 |---|---|---|---|
-| 1 | `serve --detach` (idle stop on by default), `stop`, `logs [-f]` | Medium | A background server without a second terminal, as minipg starts one for its commands; makes `url` / `env` useful on their own |
+| 1 | `serve --detach` (idle stop on by default), `stop`, `logs [-f]` | Medium | A background server without a second terminal, as minipg starts one for its commands; makes `url` / `env` useful on their own  **In progress.** |
 | 2 | `minibird prune`; a *Testing in CI* README section | Small | Each update leaves the previous Firebird runtime in the cache; a GitHub Actions recipe (`init` + `run -- go test`, cached runtime) |
 | 3 | `minibird clone app.fbdb test.fbdb` | Medium | Copy a database while it runs (see below) |
 | 4 | `status`: clients, uptime, exit code 3 when stopped | Small | Scriptable status, as minipg's |
