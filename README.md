@@ -107,7 +107,7 @@ jobs:
   test:
     runs-on: ubuntu-latest     # macos-latest works the same
     env:
-      MINIBIRD_VERSION: v0.4.9          # pin the release you tested with
+      MINIBIRD_VERSION: v0.4.10         # pin the release you tested with
       MINIBIRD_NO_UPDATE_CHECK: "1"
     steps:
       - uses: actions/checkout@v4

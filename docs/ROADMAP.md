@@ -77,7 +77,7 @@ Firebird 5 database) are in place. When Firebird 6.0 is released:
 
 | Item | Release |
 |---|---|
-| `minibird prune`; *Testing in CI* in the README | next |
+| `minibird prune`; *Testing in CI* in the README | v0.4.10 |
 | `run --embedded`: programs open the database without a server | v0.4.9 |
 | `serve --detach`, `stop`, `logs`; `status` shows who started the server | v0.4.8 |
 | `minibird url`, `minibird env`; `restore` loads SQL scripts | v0.4.7 |

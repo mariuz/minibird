@@ -2,7 +2,10 @@
 
 Each `## vX.Y.Z` section is used as the notes of that GitHub release.
 
-## Unreleased
+## v0.4.10 — 2026-12-11
+
+A command to clean old Firebird runtimes out of the cache, and a recipe for
+testing against Firebird in CI.
 
 ### New
 
