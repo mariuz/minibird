@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/klauspost/compress/zstd"
 )
@@ -53,9 +54,15 @@ func runtimeDir() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	dir := filepath.Join(base, firebirdVersion+"-"+runtimeSum[:12])
-	if _, err := os.Stat(filepath.Join(dir, ".complete")); err == nil {
-		return dir, nil
+	dir := filepath.Join(base, runtimeName())
+	complete := filepath.Join(dir, ".complete")
+	if fileExists(complete) {
+		holdRuntime(dir)
+		// "prune" may have removed it meanwhile; then extract it again.
+		if fileExists(complete) {
+			return dir, nil
+		}
+		releaseRuntime()
 	}
 	if err := os.MkdirAll(base, 0o755); err != nil {
 		return "", err
@@ -74,11 +81,56 @@ func runtimeDir() (string, error) {
 	if err := os.Rename(tmp, dir); err != nil {
 		// Another process may have finished first.
 		if _, statErr := os.Stat(filepath.Join(dir, ".complete")); statErr == nil {
+			holdRuntime(dir)
 			return dir, nil
 		}
 		return "", err
 	}
+	holdRuntime(dir)
 	return dir, nil
+}
+
+// runtimeName is this binary's directory in the cache: the Firebird version
+// and the start of the archive's checksum.
+func runtimeName() string { return firebirdVersion + "-" + runtimeSum[:12] }
+
+// inUseFile, in a runtime directory, carries a shared lock from every
+// minibird process using that runtime (servers included, as serve and run
+// live as long as their server), so "prune" can tell it's in use.
+const inUseFile = ".inuse"
+
+var heldRuntime *os.File
+
+// holdRuntime takes the shared lock on dir's in-use file for the rest of
+// this process, waiting up to 10 s while a "prune" holds it. It's best
+// effort: a cache minibird can't write to still works, it just can't be
+// guarded.
+func holdRuntime(dir string) {
+	if heldRuntime != nil {
+		return
+	}
+	f, err := os.OpenFile(filepath.Join(dir, inUseFile), os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return
+	}
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+		err = lockFileShared(f)
+		if !errors.Is(err, errInUse) || time.Now().After(deadline) {
+			break
+		}
+	}
+	if err != nil {
+		f.Close()
+		return
+	}
+	heldRuntime = f
+}
+
+func releaseRuntime() {
+	if heldRuntime != nil {
+		heldRuntime.Close()
+		heldRuntime = nil
+	}
 }
 
 func extract(dst string) error {

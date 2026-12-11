@@ -94,6 +94,43 @@ To uninstall, delete the binary and the cache (`~/.cache/minibird`,
 `~/Library/Caches/minibird` or `%LocalAppData%\minibird`). Your databases
 are the `.fbdb` directories, wherever you made them.
 
+### Testing in CI
+
+minibird needs no service container in CI: install it, make a database and
+run the tests through `minibird run`, which starts a server, gives the tests
+`DATABASE_URL` and the other variables (see [Using it from your
+code](#using-it-from-your-code)), and stops it when they end. A GitHub
+Actions job:
+
+```yaml
+jobs:
+  test:
+    runs-on: ubuntu-latest     # macos-latest works the same
+    env:
+      MINIBIRD_VERSION: v0.4.9          # pin the release you tested with
+      MINIBIRD_NO_UPDATE_CHECK: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: Install minibird
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/mariuz/minibird/main/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Test against Firebird
+        run: |
+          minibird init test.fbdb
+          minibird restore schema.sql test.fbdb       # if you keep the schema as SQL
+          minibird run test.fbdb -- go test ./...
+```
+
+On a Windows runner, install with `install.ps1` (in a `pwsh` step) and add
+`$env:LOCALAPPDATA\Programs\minibird` to `$GITHUB_PATH`. For drivers that load
+Firebird's client library, `minibird run --embedded test.fbdb -- pytest`
+runs the tests without a server. Nothing needs caching: the Firebird runtime
+is inside the binary and takes under a second to unpack.
+
 ## Updating
 
 ```bash
@@ -114,6 +151,23 @@ about your databases. When there is a newer one, the next command run in a termi
 says so. With `MINIBIRD_AUTO_UPDATE=1` minibird installs it instead, taking
 effect from the following command. `MINIBIRD_NO_UPDATE_CHECK=1` turns the
 check off; builds without a release version (`dev`) never check.
+
+### Cleaning the cache
+
+Each Firebird runtime minibird unpacks stays in the cache (about 70 MB).
+After an update, the previous release's runtime is left there in case you go
+back to it. `minibird prune` deletes every runtime but the one of the
+`minibird` you run, and unfinished unpackings older than an hour:
+
+```bash
+minibird prune --dry-run   # only say what it would delete
+minibird prune
+```
+
+It keeps a runtime that a running minibird (a `serve` or `run`, say) still
+uses. minibird 0.4.9 and older don't mark the runtime they use, so stop
+those first. Databases don't depend on the runtime that made them: one
+opened by another minibird links to that minibird's runtime from then on.
 
 ## How it works
 
@@ -164,7 +218,9 @@ holds it and serves the database, the command connects to that server.
 - On first use it is extracted to the user cache directory
   (`~/.cache/minibird/`, `~/Library/Caches/minibird/`,
   `%LocalAppData%\minibird\`; `MINIBIRD_CACHE` overrides this), one
-  directory per Firebird runtime. Later runs reuse it.
+  directory per Firebird runtime. Later runs reuse it. An update to a
+  release with another Firebird leaves the old runtime behind:
+  `minibird prune` deletes it (see [Cleaning the cache](#cleaning-the-cache)).
 - A database directory holds:
 
   | file | |
@@ -230,6 +286,8 @@ minibird env [--format sh|powershell|cmd|dotenv] <db.fbdb>
 minibird passwd [--stdin] <db.fbdb>      give the database's user a new password
 minibird version
 minibird update [--check] [--force] [vX.Y.Z]
+minibird prune [--dry-run]               delete Firebird runtimes of other
+                                        minibird versions from the cache
 minibird upgrade-db [--check] [--force] [--from old-minibird] <db.fbdb>
 ```
 

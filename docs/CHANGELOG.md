@@ -2,6 +2,18 @@
 
 Each `## vX.Y.Z` section is used as the notes of that GitHub release.
 
+## Unreleased
+
+### New
+
+- **`minibird prune [--dry-run]`** deletes the Firebird runtimes of other
+  minibird versions from the cache (about 70 MB each, left behind by updates)
+  and unfinished unpackings, and says how much space it freed. A runtime a
+  running minibird uses is kept: minibird now holds a shared lock on the
+  runtime's `.inuse` file while it runs.
+- README: *Testing in CI*, a GitHub Actions job that tests against Firebird
+  through `minibird run`, and *Cleaning the cache*.
+
 ## v0.4.9 — 2026-12-11
 
 Programs can open the database themselves, with no server, as with SQLite.

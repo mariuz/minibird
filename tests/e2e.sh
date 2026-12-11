@@ -275,4 +275,25 @@ set -e
 [ "$code" != 0 ] || { echo "FAIL: a newer database opened"; exit 1; }
 check "$out" "use a newer minibird" "a database from a newer Firebird is refused"
 
+# prune: other runtimes and old leftovers go, this binary's runtime (held by
+# every minibird while it runs) and foreign files stay.
+C="$MINIBIRD_CACHE"
+cur=$(cd "$C" && ls -d [0-9]*-* | head -1)
+[ -f "$C/$cur/.inuse" ] || { echo "FAIL: no .inuse in the runtime"; exit 1; }
+mkdir -p "$C/5.0.3.1683-aaaaaaaaaaaa/bin" "$C/.extract-stale" "$C/.extract-fresh" "$C/notours"
+head -c 2000000 /dev/zero > "$C/5.0.3.1683-aaaaaaaaaaaa/bin/x"
+touch -d '2 hours ago' "$C/.extract-stale" 2>/dev/null || touch -t 200001010000 "$C/.extract-stale"
+out=$("$B" prune --dry-run 2>&1) || fail "prune --dry-run"
+check "$out" "Would remove 5.0.3.1683-aaaaaaaaaaaa (2 MB)" "prune --dry-run"
+[ -d "$C/5.0.3.1683-aaaaaaaaaaaa" ] || { echo "FAIL: --dry-run removed a runtime"; exit 1; }
+out=$("$B" prune 2>&1) || fail "prune"
+check "$out" "Removed .extract-stale" "prune removes an old unfinished extraction"
+check "$out" "Kept    $cur" "prune keeps this minibird's runtime"
+check "$out" "Freed 2 MB" "prune reports the space freed"
+[ ! -e "$C/5.0.3.1683-aaaaaaaaaaaa" ] && [ -d "$C/.extract-fresh" ] && [ -d "$C/notours" ] && [ -f "$C/$cur/.complete" ] \
+  || { echo "FAIL: prune removed the wrong things"; ls -a "$C"; exit 1; }
+check "$("$B" prune 2>&1)" "Nothing to remove" "prune with nothing to remove"
+out=$(echo 'select count(*) from kinds;' | "$B" app.fbdb -q 2>&1) || fail "query after prune"
+check "$out" " 2" "the database works after prune"
+
 echo "all passed"

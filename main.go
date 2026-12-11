@@ -61,6 +61,8 @@ Usage:
                                           bring a database to this minibird's
                                           Firebird on-disk structure
   minibird version                         show versions
+  minibird prune [--dry-run]               delete Firebird runtimes of other
+                                          minibird versions from the cache
   minibird update [--check] [--force] [vX.Y.Z]
                                           replace this binary with the latest
                                           (or the given) release
@@ -140,6 +142,8 @@ func runMain(args []string) (int, error) {
 		return cmdStop(rest)
 	case "logs":
 		return cmdLogs(rest)
+	case "prune":
+		return cmdPrune(rest)
 	case "url":
 		return cmdURL(rest)
 	case "env":
