@@ -121,9 +121,11 @@ jobs:
           "$B" run app.fbdb -- go run ./examples/go | tee go.out
           "$B" run app.fbdb -- python examples/python/app.py | tee py.out
           "$B" run app.fbdb -- node examples/node/app.js | tee node.out
+          "$B" run --embedded app.fbdb -- python examples/python/app.py | tee py-embedded.out
           grep -q "hello from Go (cipher: ChaCha" go.out
           grep -q "hello from Python (cipher: ChaCha" py.out
           grep -q "hello from Node (cipher: ChaCha" node.out
+          grep -q "hello from Python (embedded)" py-embedded.out
 
   # upgrade-db across Firebird majors: this build (Firebird 5) against one
   # with the latest Firebird 6 snapshot. Snapshots are development builds

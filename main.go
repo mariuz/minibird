@@ -31,9 +31,12 @@ Usage:
                                           --detach: in the background, idle 10m
   minibird stop <db.fbdb>                  stop the database's server
   minibird logs [-f] [-n LINES] <db.fbdb>  show (or follow) the server's logs
-  minibird run [--port N] [--listen ADDR] <db.fbdb> -- <command> [args]
+  minibird run [--port N] [--listen ADDR] [--embedded] <db.fbdb> -- <command> [args]
                                           run a command with a server and its
-                                          connection settings in the environment
+                                          connection settings in the environment;
+                                          --embedded: no server, the command opens
+                                          the database itself (drivers that load
+                                          Firebird's client library)
   minibird sql <db.fbdb> [isql options]    open an SQL shell
   minibird schema <db.fbdb>                print the database's DDL
   minibird dump [--schema-only | --data-only] [--table T]... [-o file] <db.fbdb>
@@ -360,6 +363,10 @@ func cmdStatus(args []string) (int, error) {
 		return 1, err
 	}
 	if si == nil {
+		if ei := db.RunningEmbedded(); ei != nil {
+			fmt.Printf("%s: open embedded by \"minibird run --embedded\" (pid %d), no server\n", args[0], ei.Minibird)
+			return 0, nil
+		}
 		fmt.Printf("%s: in use by another minibird process\n", args[0])
 		return 0, nil
 	}
@@ -377,11 +384,12 @@ func cmdStatus(args []string) (int, error) {
 
 // serverOpts are serve's and run's flags.
 type serverOpts struct {
-	port    int
-	listen  string
-	idle    time.Duration // 0: none
-	detach  bool
-	idleSet bool // --idle given (for --detach's default)
+	port     int
+	listen   string
+	idle     time.Duration // 0: none
+	detach   bool
+	idleSet  bool // --idle given (for --detach's default)
+	embedded bool // run --embedded
 }
 
 // serverFlags reads serve's and run's --port and --listen, and serve's
@@ -391,7 +399,10 @@ func serverFlags(name string, args []string, forServe bool) (o serverOpts, rest 
 	p := fs.Int("port", 0, "TCP port (default: minibird.json's, else a free one)")
 	l := fs.String("listen", "", "IP address to listen on (default: minibird.json's, else 127.0.0.1)")
 	var i *string
-	var d *bool
+	var d, e *bool
+	if !forServe {
+		e = fs.Bool("embedded", false, "no server: the command opens data.fdb itself, through Firebird's client library")
+	}
 	if forServe {
 		i = fs.String("idle", "", "stop after this long without clients, e.g. 30s, 10m or 1h; 0 or off: never")
 		d = fs.Bool("detach", false, "run in the background (stopping after "+detachIdle.String()+" without clients unless --idle says otherwise)")
@@ -407,6 +418,9 @@ func serverFlags(name string, args []string, forServe bool) (o serverOpts, rest 
 	}
 	if d != nil {
 		o.detach = *d
+	}
+	if e != nil {
+		o.embedded = *e
 	}
 	if i != nil && *i != "" {
 		o.idleSet = true
@@ -443,8 +457,14 @@ func cmdRun(args []string) (int, error) {
 	if len(args) >= 2 && args[1] == "--" {
 		args = append(args[:1], args[2:]...)
 	}
-	if err := needArgs(args, 2, "run [--port N] [--listen ADDR] <db.fbdb> -- <command> [args]"); err != nil {
+	if err := needArgs(args, 2, "run [--port N] [--listen ADDR] [--embedded] <db.fbdb> -- <command> [args]"); err != nil {
 		return 2, err
+	}
+	if o.embedded {
+		if o.port != 0 || o.listen != "" {
+			return 2, errors.New("--embedded starts no server: leave out --port and --listen")
+		}
+		return runEmbedded(args[0], args[1:])
 	}
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
@@ -453,32 +473,38 @@ func cmdRun(args []string) (int, error) {
 		return 1, err
 	}
 	defer db.Unlock()
-	child := exec.Command(args[1], args[2:]...)
-	child.Env = db.ClientEnv(s.Listen.LocalHost(), s.Port)
+	childErr, err := runChild(args[1:], db.ClientEnv(s.Listen.LocalHost(), s.Port), sigs)
+	if err := s.Stop(); err != nil {
+		fmt.Fprintln(os.Stderr, "minibird:", err)
+	}
+	if err != nil {
+		return 1, err
+	}
+	return exitCode(childErr)
+}
+
+// runChild runs a command to its end, passing on the signals minibird gets
+// (but Ctrl-C, which the terminal sends the command itself). err is a
+// failure to start it; childErr is how it ended.
+func runChild(argv, env []string, sigs <-chan os.Signal) (childErr, err error) {
+	child := exec.Command(argv[0], argv[1:]...)
+	child.Env = env
 	child.Stdin, child.Stdout, child.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := child.Start(); err != nil {
-		s.Stop()
-		return 1, err
+		return nil, err
 	}
 	done := make(chan error, 1)
 	go func() { done <- child.Wait() }()
-	var childErr error
-wait:
 	for {
 		select {
 		case sig := <-sigs:
-			// The terminal sends Ctrl-C to the child itself; pass on others.
 			if sig != os.Interrupt {
 				child.Process.Signal(sig)
 			}
 		case childErr = <-done:
-			break wait
+			return childErr, nil
 		}
 	}
-	if err := s.Stop(); err != nil {
-		fmt.Fprintln(os.Stderr, "minibird:", err)
-	}
-	return exitCode(childErr)
 }
 
 func exitCode(err error) (int, error) {

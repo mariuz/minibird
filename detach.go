@@ -228,6 +228,9 @@ func cmdStop(args []string) (int, error) {
 	}
 	switch {
 	case si == nil:
+		if ei := db.RunningEmbedded(); ei != nil {
+			return 1, fmt.Errorf("%s is open embedded by \"minibird run --embedded\" (pid %d), with no server: it's free when its command ends", path, ei.Minibird)
+		}
 		return 1, fmt.Errorf("%s is open in another minibird command, not a server", path)
 	case si.Command == "run":
 		return 1, fmt.Errorf("%s's server belongs to \"minibird run\" (pid %d): it stops when its command ends", path, si.Minibird)

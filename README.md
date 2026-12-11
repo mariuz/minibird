@@ -10,6 +10,7 @@ system service: a `.fbdb` directory is the database.
 ```bash
 minibird app.fbdb                     # SQL shell (creates the database)
 minibird run app.fbdb -- npm start    # start a server, run your app, stop it
+minibird run --embedded app.fbdb -- python app.py   # no server: the app opens the file
 minibird serve app.fbdb               # server on 127.0.0.1 until Ctrl-C
 ```
 
@@ -140,6 +141,8 @@ flowchart LR
 
   cli -- "lock held: sql, schema, backup, tool" --> emb["isql / gbak<br/>embedded engine"]
   emb --> data
+  cli -- "run --embedded" --> embapp["your program<br/>(Firebird client library,<br/>FIREBIRD_DSN = data.fdb)"]
+  embapp --> data
 
   cli -- "serve, run" --> srv["Firebird SuperServer<br/>127.0.0.1:port"]
   srv --> data
@@ -456,6 +459,38 @@ Firebird.attach({ host: process.env.FIREBIRD_HOST, port: Number(process.env.FIRE
   database: process.env.FIREBIRD_DATABASE, user: process.env.ISC_USER,
   password: process.env.ISC_PASSWORD, encoding: 'UTF8' }, (err, db) => { /* ... */ });
 ```
+
+### Without a server: `run --embedded`
+
+Like minibird's own commands, your program can open the database itself,
+with no server and no port, as with SQLite: Firebird's client library, given
+a file name, loads the engine into the program.
+
+```bash
+minibird run --embedded app.fbdb -- python examples/python/app.py
+# python: hello from Python (embedded)
+```
+
+`run --embedded` holds the database for the command, so no server or other
+`minibird` command opens it meanwhile (Firebird lets one process at a time
+open a database embedded), and gives it:
+
+| variable | value |
+|---|---|
+| `FIREBIRD_DSN`, `FIREBIRD_DATABASE` | the path of `data.fdb` |
+| `FIREBIRD` | the database's Firebird directory (`run/root`: its settings, plugins, security database) |
+| `FIREBIRD_LOCK`, `FIREBIRD_TMP` | the database's lock and temporary directories |
+| `ISC_USER`, `ISC_PASSWORD` | the database's user |
+| `MINIBIRD_CLIENT_LIB` | the bundled client library, which the program must load |
+| `MINIBIRD_EMBEDDED` | `1` |
+
+There is no `DATABASE_URL`, `FIREBIRD_HOST` or `FIREBIRD_PORT`. It works with
+drivers that load Firebird's client library: Python's `firebird-driver` (the
+example above, tested in CI), PHP's `pdo_firebird`, C and C++, Delphi and
+Free Pascal, Jaybird's native mode. Drivers that only speak the network
+protocol, such as the Go and Node.js ones above, need a server: plain
+`minibird run`. A database in use (a server running, say) is refused: stop the
+server first.
 
 ### Connecting from a shell or another tool
 
