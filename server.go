@@ -101,6 +101,9 @@ func (db *DB) StartServer(port int, listen, command string) (*Server, error) {
 // Stop shuts the server down and waits for it.
 func (s *Server) Stop() error {
 	os.Remove(s.db.serverJSON())
+	if disconnectBeforeStop {
+		s.disconnectClients()
+	}
 	askToStop(s.cmd.Process)
 	select {
 	case <-s.done:
@@ -134,4 +137,26 @@ func tail(path string, n int) string {
 		lines = lines[len(lines)-n:]
 	}
 	return strings.Join(lines, "\n")
+}
+
+// disconnectClients ends the server's client connections (deleting their
+// MON$ATTACHMENTS rows: their transactions roll back, their next call
+// fails), so a server that must have none to stop cleanly can. It gives up
+// after a few seconds: Stop goes on regardless.
+func (s *Server) disconnectClients() {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		conn, err := s.db.openSQLAs(s.Listen.LocalHost(), s.Port, monitorClient)
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		conn.Exec(`delete from mon$attachments
+where mon$attachment_id <> current_connection and coalesce(mon$system_flag, 0) = 0`)
+	}()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+	}
 }

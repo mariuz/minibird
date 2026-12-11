@@ -13,6 +13,14 @@ Each `## vX.Y.Z` section is used as the notes of that GitHub release.
   aren't counted as clients, so polling `status` doesn't keep an idle
   server up.
 
+### Fixed
+
+- Windows: stopping a server that still had clients connected (with
+  `stop`, Ctrl-C or `--idle`) left it waiting on a confirmation dialog
+  nobody sees, until minibird killed it after 5 s and `serve` exited with an
+  error. minibird now disconnects the clients first, as Firebird does itself
+  on Linux and macOS, so the server shuts down cleanly.
+
 ## v0.4.11 — 2026-12-11
 
 Copy a database while it runs, and a Windows fix for using several databases

@@ -143,11 +143,17 @@ var procPostMessageW = windows.NewLazySystemDLL("user32.dll").NewProc("PostMessa
 
 const wmClose = 0x0010
 
+// disconnectBeforeStop: a Windows server asked to stop with clients still
+// connected waits for a confirmation nobody gives (see askToStop), so Stop
+// ends their connections first, as Firebird does itself on other systems.
+const disconnectBeforeStop = true
+
 // askToStop closes the server's main window. Run as an application (-a),
 // Firebird's Windows server shuts down on WM_CLOSE to its "FB_Server" window
 // (src/remote/server/os/win32/window.cpp); console events don't reach it.
 // With connections still open it asks for confirmation in a dialog nobody
-// answers, so Stop kills it if it is still running after stopWait.
+// answers: Stop ends them first (disconnectBeforeStop) and kills the server
+// if it is still running after stopWait.
 func askToStop(p *os.Process) {
 	if n := closeServerWindows(uint32(p.Pid)); n == 0 {
 		// No window (yet): Ctrl-Break, in case the server has a console.

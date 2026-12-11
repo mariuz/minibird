@@ -42,6 +42,10 @@ func linkInto(src, dst string, isDir bool) error {
 
 func extraConf(dir string) string { return "" }
 
+// disconnectBeforeStop: Firebird ends its clients' connections itself when
+// asked to stop (SIGTERM).
+const disconnectBeforeStop = false
+
 // lockDir is where Firebird keeps a database's lock files: its own run/lock.
 func lockDir(rt, runDir string) string { return filepath.Join(runDir, "lock") }
 

@@ -261,7 +261,7 @@ client=$!
 for _ in $(seq 1 50); do "$B" status app.fbdb | grep -q "1 client connected" && break; sleep 0.2; done
 out=$("$B" status app.fbdb)
 check "$out" "1 client connected" "status counts the clients"
-check "$out" "isql.* as SYSDBA" "status lists the clients"
+check "$out" "(pid [0-9]*) from .* as SYSDBA, for " "status lists the clients"
 wait "$client" || true
 out=$(cat client.out)
 if grep -q "Statement failed" <<<"$out"; then echo "FAIL: serve --idle cut a connected client off"; echo "$out"; cat serve.out; exit 1; fi
