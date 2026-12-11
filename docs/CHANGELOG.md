@@ -2,7 +2,9 @@
 
 Each `## vX.Y.Z` section is used as the notes of that GitHub release.
 
-## Unreleased
+## v0.4.9 — 2026-12-11
+
+Programs can open the database themselves, with no server, as with SQLite.
 
 ### New
 
@@ -15,6 +17,11 @@ Each `## vX.Y.Z` section is used as the notes of that GitHub release.
   `status` and `stop` say who has the database.
 - The Python example reports `(embedded)` when it runs that way; CI runs it
   both ways.
+
+### Upgrading
+
+`minibird update`, `brew upgrade minibird`, or the install script.
+Databases are unchanged.
 
 ## v0.4.8 — 2026-12-11
 

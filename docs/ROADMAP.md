@@ -34,7 +34,7 @@ it over TCP).
 
 | Item | Size | What |
 |---|---|---|
-| `minibird run --embedded` | Small | Your program opens the database itself, with no server or port, as with SQLite, through the bundled client library. **In progress.** Then `env --embedded` for a shell. |
+| `minibird env --embedded` | Small | The `run --embedded` variables for a shell, as `env` gives a server's. |
 | `minibird clone` | Medium | `nbackup -L` freezes the database file while it's copied, so a running database can be copied consistently in seconds: test fixtures, a quick branch to try a migration on. minipg can only dump a running database or copy a stopped one. |
 | `minibird trace` | Medium | Live SQL statements with their timings through `fbtracemgr` and a ready-made trace configuration, for debugging an app. |
 | `minibird replica` | Large | Firebird 4+ replication keeps a read-only copy up to date, in another `.fbdb` or on another machine. No other single-file database ships with this. |
@@ -78,6 +78,7 @@ Firebird 5 database) are in place. When Firebird 6.0 is released:
 
 | Item | Release |
 |---|---|
+| `run --embedded`: programs open the database without a server | v0.4.9 |
 | `serve --detach`, `stop`, `logs`; `status` shows who started the server | v0.4.8 |
 | `minibird url`, `minibird env`; `restore` loads SQL scripts | v0.4.7 |
 | `livecheck` in the Homebrew formula; architecture diagram | v0.4.7 |
