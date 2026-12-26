@@ -2,7 +2,10 @@
 
 Each `## vX.Y.Z` section is used as the notes of that GitHub release.
 
-## Unreleased
+## v0.4.12 — 2026-12-26
+
+`status` lists the server's clients and exits with codes scripts can test;
+Windows servers with clients connected stop cleanly.
 
 ### New
 

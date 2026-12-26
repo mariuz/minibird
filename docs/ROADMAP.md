@@ -74,7 +74,7 @@ Firebird 5 database) are in place. When Firebird 6.0 is released:
 
 | Item | Release |
 |---|---|
-| `status`: clients, exit codes 0 / 3 / 4 | next |
+| `status`: clients, exit codes 0 / 3 / 4 | v0.4.12 |
 | `minibird clone`: copy a running database with nbackup | v0.4.11 |
 | `minibird prune`; *Testing in CI* in the README | v0.4.10 |
 | `run --embedded`: programs open the database without a server | v0.4.9 |
