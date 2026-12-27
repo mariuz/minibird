@@ -67,10 +67,16 @@ Usage:
                                           replace this binary with the latest
                                           (or the given) release
 
-A database is a directory: minibird.json (settings and the SYSDBA password),
+A database is a directory: minibird.json (settings, user and password),
 data.fdb, its own security database and firebird.conf (your server settings).
 Without a server, commands open data.fdb directly (Firebird embedded). While
 "serve" or "run" holds the database, other minibird commands use its server.
+
+A new database's user is SYSDBA with a random password. As in Firebird's
+Docker image, FIREBIRD_USER and FIREBIRD_PASSWORD make another user its owner,
+FIREBIRD_ROOT_PASSWORD sets SYSDBA's password, FIREBIRD_DATABASE_PAGE_SIZE
+and FIREBIRD_DATABASE_DEFAULT_CHARSET (default UTF8) shape the file; each
+can also be read from the file that <name>_FILE names.
 
 Servers listen on 127.0.0.1. --listen (or "listen" in minibird.json) takes
 another IP address, such as 0.0.0.0 for every interface; a server reachable
@@ -186,10 +192,15 @@ func cmdInit(args []string) (int, error) {
 	if _, err := os.Stat(filepath.Join(args[0], "minibird.json")); err == nil {
 		return 1, fmt.Errorf("%s already exists", args[0])
 	}
-	if _, err := OpenDB(args[0], true, true); err != nil {
+	db, err := OpenDB(args[0], true, true)
+	if err != nil {
 		return 1, err
 	}
-	fmt.Printf("Created %s (Firebird %s)\n", args[0], firebirdVersion)
+	if db.Cfg.User == "SYSDBA" {
+		fmt.Printf("Created %s (Firebird %s)\n", args[0], firebirdVersion)
+	} else {
+		fmt.Printf("Created %s (Firebird %s, owned by %s)\n", args[0], firebirdVersion, db.Cfg.User)
+	}
 	return 0, nil
 }
 
@@ -310,9 +321,7 @@ func loadScript(db *DB, in string) (int, error) {
 	tmp := filepath.Join(db.runDir(), "restore.fdb")
 	os.Remove(tmp)
 	defer os.Remove(tmp)
-	create := fmt.Sprintf("create database '%s' default character set %s;\ncommit;\n",
-		strings.ReplaceAll(tmp, "'", "''"), db.Cfg.Charset)
-	if err := db.isqlScript("", create); err != nil {
+	if err := db.isqlScript("", createDatabaseSQL(tmp, db.Cfg.PageSize, db.Cfg.Charset)); err != nil {
 		return 1, fmt.Errorf("creating the database: %w", err)
 	}
 	// -b: stop at the first error; isql's own messages go to the terminal.

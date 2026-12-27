@@ -2,6 +2,17 @@
 
 Each `## vX.Y.Z` section is used as the notes of that GitHub release.
 
+## Unreleased
+
+### New
+
+- **`FIREBIRD_USER`, `FIREBIRD_PASSWORD`, `FIREBIRD_ROOT_PASSWORD`,
+  `FIREBIRD_DATABASE_PAGE_SIZE`, `FIREBIRD_DATABASE_DEFAULT_CHARSET`** when a
+  database is made, as in Firebird's official Docker image (also as
+  `*_FILE`): a user of your own that owns the database (with the admin role)
+  instead of SYSDBA, SYSDBA's password, the page size and the default
+  character set. `clone` keeps the source's user.
+
 ## v0.4.12 — 2026-12-26
 
 `status` lists the server's clients and exits with codes scripts can test;

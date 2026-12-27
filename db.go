@@ -25,6 +25,7 @@ type Config struct {
 	Listen   string `json:"listen,omitempty"`   // server address; "" is 127.0.0.1
 	Security string `json:"security,omitempty"` // security database file; "" is security5.fdb
 	Charset  string `json:"charset"`
+	PageSize int    `json:"page_size,omitempty"` // chosen at creation; 0 is Firebird's default
 }
 
 // DB is an open .fbdb directory.
@@ -88,8 +89,15 @@ func (db *DB) Alias() string {
 }
 
 // OpenDB opens the database at path. With create, a missing database is
-// created (an empty database file unless withData is false, for restores).
+// created (an empty database file unless withData is false, for restores),
+// with the settings of firebirdEnv.
 func OpenDB(path string, create, withData bool) (*DB, error) {
+	return openDB(path, create, withData, nil)
+}
+
+// openDB is OpenDB; a new database takes settings, or with nil the
+// environment's.
+func openDB(path string, create, withData bool, settings *newDBSettings) (*DB, error) {
 	abs, err := realPath(path)
 	if err != nil {
 		return nil, err
@@ -114,7 +122,13 @@ func OpenDB(path string, create, withData bool) (*DB, error) {
 	if entries, _ := os.ReadDir(abs); len(entries) > 0 {
 		return nil, fmt.Errorf("%s: %w, and the directory is not empty", path, errNotDB)
 	}
-	return db, db.initialize(withData)
+	var s newDBSettings
+	if settings != nil {
+		s = *settings
+	} else if s, err = firebirdEnv(); err != nil {
+		return nil, err
+	}
+	return db, db.initialize(withData, s)
 }
 
 // realPath is path made absolute with symbolic links resolved (also in the
@@ -136,12 +150,12 @@ func realPath(path string) (string, error) {
 	return filepath.Join(parent, filepath.Base(abs)), nil
 }
 
-func (db *DB) initialize(withData bool) error {
-	pw, err := newPassword()
+func (db *DB) initialize(withData bool, s newDBSettings) error {
+	s, err := s.resolve()
 	if err != nil {
 		return err
 	}
-	db.Cfg = Config{Firebird: firebirdVersion, User: "SYSDBA", Password: pw, Charset: "UTF8"}
+	db.Cfg = Config{Firebird: firebirdVersion, User: s.User, Password: s.Password, Charset: s.Charset, PageSize: s.PageSize}
 	if err := os.MkdirAll(db.Dir, 0o700); err != nil {
 		return err
 	}
@@ -169,14 +183,14 @@ func (db *DB) initialize(withData bool) error {
 	if err := db.prepareRoot(0, Listen{}); err != nil {
 		return err
 	}
-	// The server's user, in this database's own security database.
-	script := fmt.Sprintf("create user %s password '%s' using plugin Srp;\ncommit;\n", db.Cfg.User, db.Cfg.Password)
-	if err := db.isqlScript(db.secPath(), script); err != nil {
+	// The server's users, in this database's own security database:
+	// embedded, as SYSDBA, who may create users.
+	if err := db.isqlScript(db.secPath(), s.securityScript(), "-user", "SYSDBA"); err != nil {
 		return fmt.Errorf("creating user: %w", err)
 	}
 	if withData {
-		script = fmt.Sprintf("create database '%s' default character set %s;\ncommit;\n", db.DataPath(), db.Cfg.Charset)
-		if err := db.isqlScript("", script); err != nil {
+		// Embedded as the database's user, who becomes its owner.
+		if err := db.isqlScript("", createDatabaseSQL(db.DataPath(), db.Cfg.PageSize, db.Cfg.Charset)); err != nil {
 			return fmt.Errorf("creating database: %w", err)
 		}
 	}
@@ -453,9 +467,9 @@ func (db *DB) Tool(name string, args []string, stdin io.Reader, stdout, stderr i
 }
 
 // isqlScript runs an SQL script in embedded isql, connected to target if
-// it isn't empty.
-func (db *DB) isqlScript(target, script string) error {
-	args := []string{"-q", "-b", "-ch", "UTF8"}
+// it isn't empty; extra goes before the target (such as "-user", "SYSDBA").
+func (db *DB) isqlScript(target, script string, extra ...string) error {
+	args := append([]string{"-q", "-b", "-ch", "UTF8"}, extra...)
 	if target != "" {
 		args = append(args, target)
 	}

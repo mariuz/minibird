@@ -225,7 +225,7 @@ holds it and serves the database, the command connects to that server.
 
   | file | |
   |---|---|
-  | `minibird.json` | user, password (generated; `minibird passwd` changes it), fixed port (0 = any free port), `listen` address |
+  | `minibird.json` | user (SYSDBA, or `FIREBIRD_USER`), password (generated; `minibird passwd` changes it), page size, fixed port (0 = any free port), `listen` address |
   | `data.fdb` | the database (UTF8) |
   | `security5.fdb` | this database's own users (`security6.fdb` with Firebird 6; `minibird.json` names it) |
   | `firebird.conf` | your Firebird settings, copied into the generated config at each start (see below) |
@@ -380,8 +380,8 @@ cleanly, and `serve` exits with status 0. Durations are written like `30s`,
 
 ### Changing the password
 
-`minibird init` gives the database's user (`SYSDBA`) a random password and
-saves it in `minibird.json`. `minibird passwd` changes it, in the database's
+`minibird init` gives the database's user (`SYSDBA`, or `FIREBIRD_USER`: see
+below) a random password and saves it in `minibird.json`. `minibird passwd` changes it, in the database's
 security database and in `minibird.json`:
 
 ```bash
@@ -393,6 +393,30 @@ printf '%s\n' "$NEW_PASSWORD" | minibird passwd --stdin app.fbdb
 the process list. It works with the database stopped and while `serve` or
 `run` holds it; a program that `run` started still has the old password in its
 environment.
+
+### Choosing the user and the database's shape
+
+A new database's user is `SYSDBA` with a random password. The variables of
+[Firebird's Docker image](https://github.com/FirebirdSQL/firebird-docker)
+change that when the database is made (by `init`, or any command that
+creates one):
+
+```bash
+FIREBIRD_USER=app FIREBIRD_PASSWORD=secret FIREBIRD_ROOT_PASSWORD=admin minibird init app.fbdb
+# Created app.fbdb (Firebird 5.0.4.1812, owned by APP)
+```
+
+| variable | |
+|---|---|
+| `FIREBIRD_USER`, `FIREBIRD_PASSWORD` | the database's user: it owns the database, has the admin role (it can manage users), and is the user minibird saves in `minibird.json` and gives programs (`DATABASE_URL`, `ISC_USER`). Both or neither. A plain name: letters, digits, `_`, `$`, kept in upper case as Firebird does. |
+| `FIREBIRD_ROOT_PASSWORD` | `SYSDBA`'s password. Without `FIREBIRD_USER`, `SYSDBA` is the user and this is its password; with it, `SYSDBA` is made only when this is set. |
+| `FIREBIRD_DATABASE_PAGE_SIZE` | 4096, 8192, 16384 or 32768 (Firebird's default otherwise) |
+| `FIREBIRD_DATABASE_DEFAULT_CHARSET` | the default character set (UTF8 otherwise) |
+
+Each can be read from a file instead: `FIREBIRD_PASSWORD_FILE=/run/secrets/db`
+(not both). They're read only when a database is made; later changes go
+through `minibird passwd`. `clone` keeps the source's user, with a new
+password.
 
 ### Listening beyond this machine
 

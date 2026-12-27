@@ -55,7 +55,10 @@ func cmdClone(args []string) (int, error) {
 		return 1, err
 	}
 
-	dst, err := OpenDB(dstPath, true, false)
+	// The copy's data is owned by the source's user, so the copy keeps that
+	// user (with a new password), whatever FIREBIRD_USER says.
+	dst, err := openDB(dstPath, true, false, &newDBSettings{
+		User: src.Cfg.User, Charset: src.Cfg.Charset, PageSize: src.Cfg.PageSize})
 	if err != nil {
 		return 1, err
 	}

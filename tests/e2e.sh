@@ -343,4 +343,30 @@ check "$("$B" tool app.fbdb gstat -h @db 2>&1)" "Attributes.*force write$" "the 
 [ ! -e app.fbdb/data.fdb.delta ] || { echo "FAIL: a delta file is left"; exit 1; }
 echo 'drop table big; commit;' | "$B" app.fbdb -q >/dev/null
 
+# FIREBIRD_USER / FIREBIRD_PASSWORD / FIREBIRD_ROOT_PASSWORD at init, as in
+# Firebird's Docker image (the password from a *_FILE).
+printf 'al1ce pw\n' > alice.pw
+out=$(FIREBIRD_USER=alice FIREBIRD_PASSWORD_FILE=alice.pw FIREBIRD_ROOT_PASSWORD=rootpw \
+  FIREBIRD_DATABASE_PAGE_SIZE=16384 "$B" init owned.fbdb 2>&1) || fail "init with FIREBIRD_USER"
+check "$out" "owned by ALICE" "init with FIREBIRD_USER"
+check "$(cat owned.fbdb/minibird.json)" '"password": "al1ce pw"' "FIREBIRD_PASSWORD_FILE"
+out=$(printf 'select mon$owner, mon$page_size from mon$database;\ncreate table o (x int);\ncommit;\n' | "$B" owned.fbdb -q 2>&1)
+check "$out" "ALICE .*16384" "the database is ALICE's, with the page size asked for"
+"$B" serve --detach owned.fbdb >/dev/null || fail "serve an owned database"
+check "$("$B" url owned.fbdb)" "^firebird://ALICE:al1ce%20pw@" "url with the database's user"
+port=$("$B" url owned.fbdb | sed 's/.*:\([0-9]*\)\/owned$/\1/')
+out=$(echo 'select current_user from rdb$database;' | "$B" tool owned.fbdb isql -q -user SYSDBA -password rootpw "127.0.0.1/$port:owned" 2>&1)
+check "$out" "SYSDBA" "SYSDBA logs in with FIREBIRD_ROOT_PASSWORD"
+out=$("$B" clone owned.fbdb owned2.fbdb 2>&1) || fail "clone an owned database"
+check "$(cat owned2.fbdb/minibird.json)" '"user": "ALICE"' "clone keeps the source's user"
+check "$(echo 'insert into o values (1); commit; select count(*) from o;' | "$B" owned2.fbdb -q 2>&1)" " 1" "the clone's user can write"
+"$B" stop owned.fbdb >/dev/null
+check "$("$B" passwd owned.fbdb 2>&1)" "Changed the password of ALICE" "passwd for the database's user"
+set +e
+out=$(FIREBIRD_USER=bob "$B" init bob.fbdb 2>&1)
+code=$?
+set -e
+[ "$code" != 0 ] && [ ! -e bob.fbdb ] || { echo "FAIL: FIREBIRD_USER without a password was accepted"; exit 1; }
+check "$out" "needs FIREBIRD_PASSWORD" "FIREBIRD_USER without FIREBIRD_PASSWORD is refused"
+
 echo "all passed"

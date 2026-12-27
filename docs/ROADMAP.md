@@ -20,8 +20,7 @@ PostgreSQL as one executable) has and minibird doesn't yet, in order:
 
 | # | Item | Size | Why |
 |---|---|---|---|
-| 1 | `FIREBIRD_USER` / `FIREBIRD_PASSWORD` at `init` | Small | The same variables as Firebird's official Docker image |
-| 2 | `init --firebird 4\|6`, `versions`, `fetch` | Medium | A database on another Firebird line, with the downloads `upgrade-db` already does |
+| 1 | `init --firebird 4\|6`, `versions`, `fetch` | Medium | A database on another Firebird line, with the downloads `upgrade-db` already does |
 
 Left out on purpose: several databases per directory (Firebird keeps one
 database per file), password-less `--trust` logins (Firebird has nothing like
@@ -74,6 +73,7 @@ Firebird 5 database) are in place. When Firebird 6.0 is released:
 
 | Item | Release |
 |---|---|
+| `FIREBIRD_USER` / `FIREBIRD_PASSWORD` / `FIREBIRD_ROOT_PASSWORD`, page size and charset at `init` | next |
 | `status`: clients, exit codes 0 / 3 / 4 | v0.4.12 |
 | `minibird clone`: copy a running database with nbackup | v0.4.11 |
 | `minibird prune`; *Testing in CI* in the README | v0.4.10 |
