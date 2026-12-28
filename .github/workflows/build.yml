@@ -57,6 +57,15 @@ jobs:
           scripts/fetch-runtime.sh ${{ matrix.target }}
           CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w -X main.version=v$(cat VERSION)" -o "$OUT" .
           ./"$OUT" version
+      - name: Firebird 4 runtime
+        # The archive "minibird fetch 4" downloads (published by the
+        # firebird-runtimes job); the e2e test runs Firebird 4 with it.
+        if: ${{ !startsWith(matrix.target, 'macos') }}
+        run: |
+          v=$(scripts/engine-version.sh 4)
+          FB_VERSION="${v%.*}" FB_BUILD="${v##*.}" RUNTIME_OUT=fb4 scripts/fetch-runtime.sh ${{ matrix.target }}
+          mv fb4/runtime.tar.zst runtime-${{ matrix.target }}.tar.zst
+          echo "MINIBIRD_FB4_ARCHIVE=$(cygpath -m "$PWD" 2>/dev/null || pwd)/runtime-${{ matrix.target }}.tar.zst" >> "$GITHUB_ENV"
       - name: Test
         run: |
           go test ./...
@@ -74,6 +83,11 @@ jobs:
         with:
           name: ${{ env.OUT }}
           path: ${{ env.OUT }}
+      - uses: actions/upload-artifact@v7
+        if: ${{ !startsWith(matrix.target, 'macos') }}
+        with:
+          name: firebird4-runtime-${{ matrix.target }}
+          path: runtime-${{ matrix.target }}.tar.zst
 
   # The driver examples (examples/), against this build's binaries.
   drivers:
@@ -213,6 +227,50 @@ jobs:
           $env:MINIBIRD_INSTALL_DIR = Join-Path $env:RUNNER_TEMP 'iex-bin'
           Get-Content -Raw ./install.ps1 | Invoke-Expression
           & (Join-Path $env:MINIBIRD_INSTALL_DIR 'minibird.exe') version
+
+  # The Firebird 4 runtimes "minibird fetch 4" downloads: a release of their
+  # own (tag firebird-<version>, never marked latest), made once per version
+  # by the first push to main that has it.
+  firebird-runtimes:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Choose the tag
+        id: tag
+        run: |
+          v=$(scripts/engine-version.sh 4)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "name=firebird-$v" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/firebird-$v" >/dev/null; then
+            echo "firebird-$v exists: nothing to publish"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@v8
+        if: steps.tag.outputs.release == 'true'
+        with:
+          pattern: firebird4-runtime-*
+          merge-multiple: true
+      - name: Checksums
+        if: steps.tag.outputs.release == 'true'
+        run: sha256sum runtime-* | tee SHA256SUMS
+      - uses: softprops/action-gh-release@v3
+        if: steps.tag.outputs.release == 'true'
+        with:
+          tag_name: ${{ steps.tag.outputs.name }}
+          target_commitish: ${{ github.sha }}
+          name: Firebird ${{ steps.tag.outputs.version }} for minibird
+          make_latest: 'false'
+          body: |
+            The Firebird ${{ steps.tag.outputs.version }} runtimes that `minibird fetch 4` and `minibird init --firebird 4` download: the official Firebird release for each platform, packed the way minibird packs its built-in Firebird. Firebird 4 has no macOS release.
+
+            This is not a minibird release: install minibird from the latest `v*` release.
+          files: |
+            runtime-*
+            SHA256SUMS
 
   # A push to main whose VERSION isn't tagged yet creates the tag v<VERSION>
   # and its release; pushing a v* tag yourself releases that tag.

@@ -20,6 +20,7 @@ type newDBSettings struct {
 	RootPassword string
 	PageSize     int    // 0 = Firebird's default
 	Charset      string // "" = UTF8
+	Engine       int    // Firebird major version; 0 = the built-in one
 }
 
 // The variables, as in https://github.com/FirebirdSQL/firebird-docker: each

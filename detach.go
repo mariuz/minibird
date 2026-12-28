@@ -57,7 +57,7 @@ func cmdServe(args []string) (int, error) {
 	defer db.Unlock()
 	os.Remove(db.stopRequest())
 	host := s.Listen.LocalHost()
-	say("Firebird %s serving %s on %s", firebirdVersion, args[0], net.JoinHostPort(s.Listen.Bind, strconv.Itoa(s.Port)))
+	say("Firebird %s serving %s on %s", db.fb, args[0], net.JoinHostPort(s.Listen.Bind, strconv.Itoa(s.Port)))
 	if !detached {
 		printConnection(db, host, s.Port, s.Listen.Remote)
 	}
@@ -176,7 +176,7 @@ func serveDetached(path string, o serverOpts) (int, error) {
 		case <-time.After(100 * time.Millisecond):
 		}
 		if si, _ := db.RunningServer(); si != nil && si.Minibird == cmd.Process.Pid {
-			fmt.Printf("Firebird %s serving %s in the background (pid %d)\n", firebirdVersion, path, cmd.Process.Pid)
+			fmt.Printf("Firebird %s serving %s in the background (pid %d)\n", db.fb, path, cmd.Process.Pid)
 			printConnection(db, si.ConnectHost(), si.Port, o.listen != "" && listenRemote(o.listen))
 			when := "\"minibird stop " + path + "\" stops it"
 			if o.idle > 0 {

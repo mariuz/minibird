@@ -22,7 +22,8 @@ const usage = `minibird: Firebird SQL as a single executable
 
 Usage:
   minibird <db.fbdb> [isql options]        open an SQL shell (creates the database)
-  minibird init <db.fbdb>                  create a database
+  minibird init [--firebird 4] <db.fbdb>   create a database (with Firebird 4:
+                                          downloaded once, see "versions")
   minibird serve [--port N] [--listen ADDR] [--idle DURATION] [--detach] <db.fbdb>
                                           run a server until Ctrl-C (or until it
                                           has had no client for DURATION, e.g. 10m);
@@ -61,6 +62,8 @@ Usage:
                                           bring a database to this minibird's
                                           Firebird on-disk structure
   minibird version                         show versions
+  minibird versions                        list the Firebird versions minibird runs
+  minibird fetch [--file archive] <4>      download Firebird 4 for its databases
   minibird prune [--dry-run]               delete Firebird runtimes of other
                                           minibird versions from the cache
   minibird update [--check] [--force] [vX.Y.Z]
@@ -150,6 +153,10 @@ func runMain(args []string) (int, error) {
 		return cmdLogs(rest)
 	case "prune":
 		return cmdPrune(rest)
+	case "versions":
+		return cmdVersions(rest)
+	case "fetch":
+		return cmdFetch(rest)
 	case "clone":
 		return cmdClone(rest)
 	case "url":
@@ -186,20 +193,36 @@ func needArgs(args []string, n int, what string) error {
 }
 
 func cmdInit(args []string) (int, error) {
-	if err := needArgs(args, 1, "init <db.fbdb>"); err != nil {
+	fs := flagSet("init")
+	major := fs.Int("firebird", 0, "the Firebird major version (4, or the built-in one)")
+	if err := fs.Parse(args); err != nil {
+		return 2, err
+	}
+	args = fs.Args()
+	if err := needArgs(args, 1, "init [--firebird 4] <db.fbdb>"); err != nil {
 		return 2, err
 	}
 	if _, err := os.Stat(filepath.Join(args[0], "minibird.json")); err == nil {
 		return 1, fmt.Errorf("%s already exists", args[0])
 	}
-	db, err := OpenDB(args[0], true, true)
+	if *major != 0 {
+		if _, _, err := engineFor(*major); err != nil {
+			return 1, err
+		}
+	}
+	s, err := firebirdEnv()
+	if err != nil {
+		return 1, err
+	}
+	s.Engine = *major
+	db, err := openDB(args[0], true, true, &s)
 	if err != nil {
 		return 1, err
 	}
 	if db.Cfg.User == "SYSDBA" {
-		fmt.Printf("Created %s (Firebird %s)\n", args[0], firebirdVersion)
+		fmt.Printf("Created %s (Firebird %s)\n", args[0], db.fb)
 	} else {
-		fmt.Printf("Created %s (Firebird %s, owned by %s)\n", args[0], firebirdVersion, db.Cfg.User)
+		fmt.Printf("Created %s (Firebird %s, owned by %s)\n", args[0], db.fb, db.Cfg.User)
 	}
 	return 0, nil
 }

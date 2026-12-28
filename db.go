@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 )
 
@@ -32,7 +33,8 @@ type Config struct {
 type DB struct {
 	Dir  string // absolute
 	Cfg  Config
-	rt   string // extracted runtime
+	rt   string // extracted runtime of the database's engine
+	fb   string // that engine's full version
 	lock *os.File
 	// skipODS: Lock doesn't check the files' ODS (upgrade-db's own use).
 	skipODS bool
@@ -98,27 +100,20 @@ func OpenDB(path string, create, withData bool) (*DB, error) {
 // openDB is OpenDB; a new database takes settings, or with nil the
 // environment's.
 func openDB(path string, create, withData bool, settings *newDBSettings) (*DB, error) {
-	abs, err := realPath(path)
-	if err != nil {
-		return nil, err
-	}
-	rt, err := runtimeDir()
-	if err != nil {
-		return nil, err
-	}
-	db := &DB{Dir: abs, rt: rt}
-	data, err := os.ReadFile(db.cfgPath())
+	db, err := openConfig(path)
 	switch {
 	case err == nil:
-		if err := json.Unmarshal(data, &db.Cfg); err != nil {
-			return nil, fmt.Errorf("%s: %w", db.cfgPath(), err)
+		// The engine that made it (Firebird 4 databases keep Firebird 4).
+		if db.rt, db.fb, err = engineRuntime(db.Cfg.Firebird); err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
 		}
 		return db, nil
-	case !errors.Is(err, os.ErrNotExist):
+	case !errors.Is(err, errNotDB) || db == nil:
 		return nil, err
 	case !create:
-		return nil, fmt.Errorf("%s: %w", path, errNotDB)
+		return nil, err
 	}
+	abs := db.Dir
 	if entries, _ := os.ReadDir(abs); len(entries) > 0 {
 		return nil, fmt.Errorf("%s: %w, and the directory is not empty", path, errNotDB)
 	}
@@ -128,7 +123,41 @@ func openDB(path string, create, withData bool, settings *newDBSettings) (*DB, e
 	} else if s, err = firebirdEnv(); err != nil {
 		return nil, err
 	}
+	if db.rt, db.fb, err = engineRuntime(strconv.Itoa(s.Engine)); err != nil {
+		return nil, err
+	}
 	return db, db.initialize(withData, s)
+}
+
+// openConfig reads the database's minibird.json, without choosing its
+// engine; when there is none, the error is errNotDB and db has only Dir.
+func openConfig(path string) (*DB, error) {
+	abs, err := realPath(path)
+	if err != nil {
+		return nil, err
+	}
+	db := &DB{Dir: abs}
+	data, err := os.ReadFile(db.cfgPath())
+	if errors.Is(err, os.ErrNotExist) {
+		return db, fmt.Errorf("%s: %w", path, errNotDB)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(data, &db.Cfg); err != nil {
+		return nil, fmt.Errorf("%s: %w", db.cfgPath(), err)
+	}
+	return db, nil
+}
+
+// useBuiltin switches db to this minibird's own engine (upgrade-db).
+func (db *DB) useBuiltin() error {
+	rt, err := runtimeDir()
+	if err != nil {
+		return err
+	}
+	db.rt, db.fb = rt, firebirdVersion
+	return nil
 }
 
 // realPath is path made absolute with symbolic links resolved (also in the
@@ -155,7 +184,7 @@ func (db *DB) initialize(withData bool, s newDBSettings) error {
 	if err != nil {
 		return err
 	}
-	db.Cfg = Config{Firebird: firebirdVersion, User: s.User, Password: s.Password, Charset: s.Charset, PageSize: s.PageSize}
+	db.Cfg = Config{Firebird: db.fb, User: s.User, Password: s.Password, Charset: s.Charset, PageSize: s.PageSize}
 	if err := os.MkdirAll(db.Dir, 0o700); err != nil {
 		return err
 	}
@@ -301,6 +330,18 @@ func (db *DB) prepareRoot(port int, listen Listen) error {
 	}
 	for _, name := range rootEntries {
 		src := filepath.Join(db.rt, name)
+		if name == "plugins" && realPluginsDir(db.fb) {
+			if err := mirrorDir(src, filepath.Join(root, name)); err != nil {
+				return fmt.Errorf("copying plugins: %w", err)
+			}
+			continue
+		}
+		// A mirrored plugins directory (from Firebird 4) before a link.
+		if fileExists(filepath.Join(root, name, ".minibird-source")) {
+			if err := os.RemoveAll(filepath.Join(root, name)); err != nil {
+				return err
+			}
+		}
 		info, err := os.Stat(src)
 		if err != nil {
 			return err
@@ -495,4 +536,60 @@ func copyFile(src, dst string, mode os.FileMode) error {
 		return err
 	}
 	return out.Close()
+}
+
+// realPluginsDir: Firebird 4 refuses an engine plugin whose resolved path
+// isn't in $FIREBIRD/plugins ("Actual module name does not match
+// requested"), so its root gets a real plugins directory, not a link.
+func realPluginsDir(fbVersion string) bool { return majorOf(fbVersion) == 4 }
+
+// mirrorDir makes dst a directory with src's files, hard-linked where the
+// file system allows (no space used) and copied otherwise. A marker file
+// naming src skips the work when dst already mirrors it.
+func mirrorDir(src, dst string) error {
+	marker := filepath.Join(dst, ".minibird-source")
+	if data, err := os.ReadFile(marker); err == nil && string(data) == src {
+		return nil
+	}
+	// A link (a junction on Windows) from before goes as a link, never
+	// through to the runtime it points to; a real directory is ours.
+	if info, err := os.Lstat(dst); err == nil {
+		if info.Mode().IsDir() {
+			err = os.RemoveAll(dst)
+		} else {
+			err = os.Remove(dst)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	err := filepath.WalkDir(src, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(src, path)
+		to := filepath.Join(dst, rel)
+		switch {
+		case d.IsDir():
+			return os.MkdirAll(to, 0o755)
+		case d.Type()&os.ModeSymlink != 0:
+			target, err := os.Readlink(path)
+			if err != nil {
+				return err
+			}
+			return os.Symlink(target, to)
+		}
+		if os.Link(path, to) == nil {
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		return copyFile(path, to, info.Mode().Perm())
+	})
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(marker, []byte(src), 0o644)
 }

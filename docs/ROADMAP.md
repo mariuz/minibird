@@ -16,11 +16,8 @@ client library skip it too.
 ## Next
 
 Features minipg ([progrium/minipg](https://github.com/progrium/minipg),
-PostgreSQL as one executable) has and minibird doesn't yet, in order:
-
-| # | Item | Size | Why |
-|---|---|---|---|
-| 1 | `init --firebird 4\|6`, `versions`, `fetch` | Medium | A database on another Firebird line, with the downloads `upgrade-db` already does |
+PostgreSQL as one executable) has and minibird doesn't yet: none left. Every
+minipg feature that fits Firebird is in (see Done); the next ideas are below.
 
 Left out on purpose: several databases per directory (Firebird keeps one
 database per file), password-less `--trust` logins (Firebird has nothing like
@@ -67,12 +64,17 @@ Firebird 5 database) are in place. When Firebird 6.0 is released:
 1. Set `FB_VERSION` / `FB_BUILD` in `scripts/fetch-runtime.sh`.
 2. Set `olderEngines` in `upgrade.go` to the last minibird release with
    Firebird 5 for ODS 13.
-3. Release as a minor version (0.5.0 or later) with upgrade notes.
+3. Add Firebird 5 to `engines` in `engines.go`, as Firebird 4 is, so
+   databases made on Firebird 5 keep it (`init --firebird 5`), and its
+   runtimes get a `firebird-5.x` release (the `firebird-runtimes` job,
+   generalized to every engine).
+4. Release as a minor version (0.5.0 or later) with upgrade notes.
 
 ## Done
 
 | Item | Release |
 |---|---|
+| `init --firebird 4`, `fetch`, `versions`: Firebird 4 databases (Linux, Windows) | next |
 | `FIREBIRD_USER` / `FIREBIRD_PASSWORD` / `FIREBIRD_ROOT_PASSWORD`, page size and charset at `init` | next |
 | `status`: clients, exit codes 0 / 3 / 4 | v0.4.12 |
 | `minibird clone`: copy a running database with nbackup | v0.4.11 |

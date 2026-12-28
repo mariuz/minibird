@@ -32,11 +32,15 @@ func cmdUpgradeDB(args []string) (int, error) {
 	if err := needArgs(args, 1, "upgrade-db [--check] [--force] [--from old-minibird] <db.fbdb>"); err != nil {
 		return 2, err
 	}
-	db, err := OpenDB(args[0], false, true)
+	db, err := openConfig(args[0])
 	if err != nil {
 		return 1, err
 	}
 	db.skipODS = true
+	// Always to this minibird's own engine (a Firebird 4 database too).
+	if err := db.useBuiltin(); err != nil {
+		return 1, err
+	}
 	eng, err := db.engineODS()
 	if err != nil {
 		return 1, err

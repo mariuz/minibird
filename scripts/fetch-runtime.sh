@@ -10,6 +10,9 @@
 #        FB_TARBALL: a Firebird package already downloaded (e.g. a snapshot,
 #        Firebird-6.0.0.2542-9fe70ec-linux-x64.tar.gz), used instead; its
 #        name gives the version
+#        RUNTIME_OUT: the directory for runtime.tar.zst, its .sha256 and VERSION
+#        (default runtime/, the one minibird embeds; minibird fetch takes
+#        other engines' archives, e.g. FB_VERSION=4.0.6 FB_BUILD=3221)
 set -euo pipefail
 
 TARGET="${1:-linux-x64}"
@@ -24,8 +27,19 @@ case "$TARGET" in
 esac
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
-WORK="$HERE/build/$TARGET"
+OUT="$(mkdir -p "${RUNTIME_OUT:-$HERE/runtime}" && cd "${RUNTIME_OUT:-$HERE/runtime}" && pwd)"
+WORK="$HERE/build/$TARGET-$FB_VERSION"
 NAME="Firebird-$FB_VERSION.$FB_BUILD-0-$TARGET"
+# Firebird 4 named its packages by architecture and had no macOS release.
+case "$FB_VERSION" in
+  4.*)
+    case "$TARGET" in
+      linux-x64)   NAME="Firebird-$FB_VERSION.$FB_BUILD-0.amd64" ;;
+      linux-arm64) NAME="Firebird-$FB_VERSION.$FB_BUILD-0.arm64" ;;
+      windows-x64) NAME="Firebird-$FB_VERSION.$FB_BUILD-0-x64" ;;
+      *) echo "Firebird $FB_VERSION has no $TARGET release" >&2; exit 1 ;;
+    esac ;;
+esac
 URL="https://github.com/FirebirdSQL/firebird/releases/download/v$FB_VERSION/$NAME.$EXT"
 FULL_VERSION="$FB_VERSION.$FB_BUILD"
 if [ -n "${FB_TARBALL:-}" ]; then
@@ -101,6 +115,11 @@ linux-*)
     fi
   }
   copy_lib 'libtommath.so.1*'
+  # Firebird 4 was linked against libtommath.so.0; its installer links that
+  # name to libtommath.so.1 where the system has only the newer one.
+  case "$FB_VERSION" in 4.*)
+    ln -s "$(basename "$(ls "$R/lib"/libtommath.so.1.* | head -1)")" "$R/lib/libtommath.so.0" ;;
+  esac
   copy_lib 'libicuuc.so.[0-9]*'
   copy_lib 'libicui18n.so.[0-9]*'
   copy_lib 'libicudata.so.[0-9]*'
@@ -173,6 +192,6 @@ windows-*)
   ;;
 esac
 
-echo "$FULL_VERSION" > "$HERE/runtime/VERSION"
-(cd "$HERE" && go run ./tools/pack "$R" runtime/runtime.tar.zst)
-echo "Runtime: $(du -h "$HERE/runtime/runtime.tar.zst" | cut -f1) for Firebird $FULL_VERSION ($TARGET)"
+echo "$FULL_VERSION" > "$OUT/VERSION"
+(cd "$HERE" && go run ./tools/pack "$R" "$OUT/runtime.tar.zst")
+echo "Runtime: $(du -h "$OUT/runtime.tar.zst" | cut -f1) for Firebird $FULL_VERSION ($TARGET)"

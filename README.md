@@ -165,9 +165,11 @@ minibird prune
 ```
 
 It keeps a runtime that a running minibird (a `serve` or `run`, say) still
-uses. minibird 0.4.9 and older don't mark the runtime they use, so stop
+uses, and the Firebird 4 runtime `minibird fetch 4` downloaded (see
+[Firebird 4 databases](#firebird-4-databases)). minibird 0.4.9 and older don't mark the runtime they use, so stop
 those first. Databases don't depend on the runtime that made them: one
-opened by another minibird links to that minibird's runtime from then on.
+opened by another minibird links to that minibird's runtime from then on
+(a Firebird 4 database, to that minibird's Firebird 4).
 
 ## How it works
 
@@ -261,7 +263,8 @@ holds it and serves the database, the command connects to that server.
 
 ```
 minibird <db.fbdb> [isql options]        open an SQL shell (creates the database)
-minibird init <db.fbdb>                  create a database
+minibird init [--firebird 4] <db.fbdb>   create a database (on Firebird 4:
+                                        downloaded once)
 minibird serve [--port N] [--listen ADDR] [--idle DURATION] [--detach] <db.fbdb>
                                         run a server until Ctrl-C (or idle);
                                         --detach: in the background
@@ -286,6 +289,8 @@ minibird env [--format sh|powershell|cmd|dotenv] <db.fbdb>
                                         the running server's connection settings
 minibird passwd [--stdin] <db.fbdb>      give the database's user a new password
 minibird version
+minibird versions                        the Firebird versions minibird runs
+minibird fetch [--file archive] 4        download Firebird 4 ahead of time
 minibird update [--check] [--force] [vX.Y.Z]
 minibird prune [--dry-run]               delete Firebird runtimes of other
                                         minibird versions from the cache
@@ -461,8 +466,10 @@ minibird upgrade-db app.fbdb
   own Firebird, and moves the old files to `app.fbdb/pre-upgrade/`. Give
   `--from path/to/old-minibird` to use a minibird you already have instead.
   Data, sequence and identity values and the password all carry over.
-- **A newer minor** (ODS 13.0 from Firebird 4 under Firebird 5): upgraded in
-  place with `gfix -upgrade`, after copying the files to `pre-upgrade/`.
+- **A newer minor** (ODS 13.0 from Firebird 4 under Firebird 5, such as a
+  database made with `init --firebird 4`): upgraded in place with
+  `gfix -upgrade`, after copying the files to `pre-upgrade/`; the database
+  uses Firebird 5 from then on.
 - `--force` rebuilds through a backup and restore even when nothing needs
   upgrading.
 
@@ -472,6 +479,34 @@ from a *newer* Firebird than yours is refused: use a newer minibird.
 
 This is tested in CI against the latest Firebird 6 development snapshot:
 Firebird 6 isn't released yet, so minibird itself still ships Firebird 5.
+
+### Firebird 4 databases
+
+minibird embeds Firebird 5. For a database on Firebird 4, to match a
+production server still on 4.0:
+
+```bash
+minibird init --firebird 4 legacy.fbdb
+# Downloading Firebird 4.0.6.3221 for linux-x64
+# Created legacy.fbdb (Firebird 4.0.6.3221)
+```
+
+The first time, minibird downloads Firebird 4 (21 MB) from the
+[`firebird-4.0.6.3221` release](https://github.com/mariuz/minibird/releases/tag/firebird-4.0.6.3221),
+checks it against that release's `SHA256SUMS`, and keeps it in its cache.
+`minibird fetch 4` downloads it ahead of time (`--file` takes an archive
+you downloaded yourself, for machines without internet access), and
+`minibird versions` shows what's there.
+
+From then on the database stays on Firebird 4: `minibird.json` records
+the version that made it, and every command (`serve`, `run`, `dump`,
+`clone`, `backup`...) uses that Firebird. A machine that doesn't have it yet
+downloads it when a command first needs it. `minibird upgrade-db` moves the
+database to Firebird 5 (ODS 13.0 to 13.1, in place), after which it no
+longer opens with Firebird 4.
+
+Firebird 4 has releases for Linux (x64, arm64) and Windows x64; Firebird
+never released it for macOS, so there it's refused.
 
 ### Copying a database: `clone`
 

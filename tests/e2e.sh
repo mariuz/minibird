@@ -369,4 +369,31 @@ set -e
 [ "$code" != 0 ] && [ ! -e bob.fbdb ] || { echo "FAIL: FIREBIRD_USER without a password was accepted"; exit 1; }
 check "$out" "needs FIREBIRD_PASSWORD" "FIREBIRD_USER without FIREBIRD_PASSWORD is refused"
 
+# Firebird 4 databases, with a runtime archive CI packed for this platform
+# (MINIBIRD_FB4_ARCHIVE; Firebird 4 has no macOS release).
+if [ -n "${MINIBIRD_FB4_ARCHIVE:-}" ]; then
+  out=$("$B" fetch --file "$MINIBIRD_FB4_ARCHIVE" 4 2>&1) || fail "fetch Firebird 4 from a file"
+  check "$("$B" versions 2>&1)" "4.0.* downloaded" "versions lists the downloaded Firebird 4"
+  out=$("$B" init --firebird 4 fb4.fbdb 2>&1) || fail "init --firebird 4"
+  check "$out" "Created fb4.fbdb (Firebird 4\." "init --firebird 4"
+  out=$(printf "select rdb\$get_context('SYSTEM','ENGINE_VERSION') from rdb\$database;\nselect mon\$ods_major||'.'||mon\$ods_minor from mon\$database;\ncreate table t (s varchar(10));\ncommit;\ninsert into t values ('caf\xc3\xa9');\ncommit;\n" | "$B" fb4.fbdb -q 2>&1) || fail "SQL on Firebird 4"
+  check "$out" "^4\.0\." "embedded SQL runs on Firebird 4"
+  check "$out" "13\.0" "the file has Firebird 4's ODS 13.0"
+  "$B" serve --detach fb4.fbdb >/dev/null || fail "serve a Firebird 4 database"
+  out=$(echo "select rdb\$get_context('SYSTEM','ENGINE_VERSION') from rdb\$database;" | "$B" fb4.fbdb -q 2>&1)
+  check "$out" "^4\.0\." "its server is Firebird 4"
+  out=$("$B" status fb4.fbdb 2>&1) || fail "status of a Firebird 4 server"
+  out=$("$B" clone fb4.fbdb fb4copy.fbdb 2>&1) || fail "clone a running Firebird 4 database"
+  check "$(cat fb4copy.fbdb/minibird.json)" '"firebird": "4\.' "the clone stays on Firebird 4"
+  check "$("$B" dump fb4.fbdb 2>&1)" "café" "dump through a Firebird 4 server"
+  "$B" stop fb4.fbdb >/dev/null
+  "$B" backup fb4.fbdb fb4.fbk >/dev/null || fail "backup on Firebird 4"
+  "$B" restore --replace fb4.fbk fb4.fbdb >/dev/null || fail "restore on Firebird 4"
+  check "$("$B" prune --dry-run 2>&1)" "Kept .*Firebird 4" "prune keeps the downloaded engine"
+  out=$("$B" upgrade-db fb4copy.fbdb 2>&1) || fail "upgrade-db from Firebird 4"
+  check "$(cat fb4copy.fbdb/minibird.json)" '"firebird": "5\.' "upgrade-db moves a Firebird 4 database to Firebird 5"
+  out=$(echo "select rdb\$get_context('SYSTEM','ENGINE_VERSION'), count(*) from t;" | "$B" fb4copy.fbdb -q 2>&1)
+  check "$out" "^5\.0\..* 1" "the upgraded database has its data on Firebird 5"
+fi
+
 echo "all passed"

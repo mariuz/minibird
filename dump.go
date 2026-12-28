@@ -480,7 +480,7 @@ func cmdDump(args []string) (int, error) {
 		ddl = out.String()
 	}
 	header := fmt.Sprintf("/* minibird %s dump of %s (Firebird %s), %s.\n   Load it into a new database:\n     minibird init new.fbdb && minibird sql new.fbdb -q -b -i dump.sql */\n",
-		version, db.Alias(), firebirdVersion, time.Now().UTC().Format(time.RFC3339))
+		version, db.Alias(), db.fb, time.Now().UTC().Format(time.RFC3339))
 	if *schemaOnly {
 		w, finish, err := openOutput(*outPath)
 		if err != nil {

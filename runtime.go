@@ -50,11 +50,18 @@ func cacheBase() (string, error) {
 // extracting the embedded archive on first use. Each archive gets its own
 // directory, so binaries of different versions don't share one.
 func runtimeDir() (string, error) {
+	return ensureRuntime(runtimeName(), func() (io.Reader, error) { return bytes.NewReader(runtimeArchive), nil })
+}
+
+// ensureRuntime returns the cache directory name, extracting the archive
+// that open gives into it first if it isn't complete; it holds the
+// directory's in-use lock for the rest of the process.
+func ensureRuntime(name string, open func() (io.Reader, error)) (string, error) {
 	base, err := cacheBase()
 	if err != nil {
 		return "", err
 	}
-	dir := filepath.Join(base, runtimeName())
+	dir := filepath.Join(base, name)
 	complete := filepath.Join(dir, ".complete")
 	if fileExists(complete) {
 		holdRuntime(dir)
@@ -62,9 +69,10 @@ func runtimeDir() (string, error) {
 		if fileExists(complete) {
 			return dir, nil
 		}
-		releaseRuntime()
+		releaseRuntime(dir)
 	}
-	if err := os.MkdirAll(base, 0o755); err != nil {
+	archive, err := open()
+	if err != nil {
 		return "", err
 	}
 	tmp, err := os.MkdirTemp(base, ".extract-")
@@ -72,7 +80,7 @@ func runtimeDir() (string, error) {
 		return "", err
 	}
 	defer os.RemoveAll(tmp)
-	if err := extract(tmp); err != nil {
+	if err := extract(archive, tmp); err != nil {
 		return "", fmt.Errorf("extracting Firebird runtime: %w", err)
 	}
 	if err := os.WriteFile(filepath.Join(tmp, ".complete"), nil, 0o644); err != nil {
@@ -99,14 +107,16 @@ func runtimeName() string { return firebirdVersion + "-" + runtimeSum[:12] }
 // live as long as their server), so "prune" can tell it's in use.
 const inUseFile = ".inuse"
 
-var heldRuntime *os.File
+// heldRuntimes are the in-use files this process holds, by runtime
+// directory (a process may use two: upgrade-db, clone).
+var heldRuntimes = map[string]*os.File{}
 
 // holdRuntime takes the shared lock on dir's in-use file for the rest of
 // this process, waiting up to 10 s while a "prune" holds it. It's best
 // effort: a cache minibird can't write to still works, it just can't be
 // guarded.
 func holdRuntime(dir string) {
-	if heldRuntime != nil {
+	if heldRuntimes[dir] != nil {
 		return
 	}
 	f, err := os.OpenFile(filepath.Join(dir, inUseFile), os.O_CREATE|os.O_RDWR, 0o644)
@@ -123,18 +133,19 @@ func holdRuntime(dir string) {
 		f.Close()
 		return
 	}
-	heldRuntime = f
+	heldRuntimes[dir] = f
 }
 
-func releaseRuntime() {
-	if heldRuntime != nil {
-		heldRuntime.Close()
-		heldRuntime = nil
+func releaseRuntime(dir string) {
+	if f := heldRuntimes[dir]; f != nil {
+		f.Close()
+		delete(heldRuntimes, dir)
 	}
 }
 
-func extract(dst string) error {
-	zr, err := zstd.NewReader(bytes.NewReader(runtimeArchive))
+// extract unpacks a runtime archive (a zstd-compressed tar) into dst.
+func extract(archive io.Reader, dst string) error {
+	zr, err := zstd.NewReader(archive)
 	if err != nil {
 		return err
 	}
@@ -163,6 +174,9 @@ func extract(dst string) error {
 				return err
 			}
 		case tar.TypeReg:
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				return err
+			}
 			f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, os.FileMode(hdr.Mode)&0o777)
 			if err != nil {
 				return err
@@ -175,5 +189,26 @@ func extract(dst string) error {
 				return err
 			}
 		}
+	}
+}
+
+// archiveNames lists the paths in a runtime archive.
+func archiveNames(archive io.Reader) ([]string, error) {
+	zr, err := zstd.NewReader(archive)
+	if err != nil {
+		return nil, err
+	}
+	defer zr.Close()
+	tr := tar.NewReader(zr)
+	var names []string
+	for {
+		hdr, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			return names, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		names = append(names, hdr.Name)
 	}
 }

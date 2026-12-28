@@ -46,6 +46,7 @@ func cmdPrune(args []string) (int, error) {
 	}
 	var freed int64
 	removed := 0
+	kept := keptEngines()
 	for _, e := range entries {
 		name := e.Name()
 		path := filepath.Join(base, name)
@@ -55,6 +56,9 @@ func cmdPrune(args []string) (int, error) {
 		switch {
 		case name == runtimeName():
 			fmt.Printf("Kept    %s (this minibird's Firebird)\n", name)
+			continue
+		case kept[name].Version != "":
+			fmt.Printf("Kept    %s (%s, downloaded for its databases)\n", name, kept[name])
 			continue
 		case strings.HasPrefix(name, ".extract-"), strings.HasPrefix(name, ".prune-"):
 			info, err := e.Info()

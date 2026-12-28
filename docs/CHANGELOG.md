@@ -12,6 +12,13 @@ Each `## vX.Y.Z` section is used as the notes of that GitHub release.
   `*_FILE`): a user of your own that owns the database (with the admin role)
   instead of SYSDBA, SYSDBA's password, the page size and the default
   character set. `clone` keeps the source's user.
+- **Firebird 4 databases:** `minibird init --firebird 4` makes a database on
+  Firebird 4.0.6, downloaded once (21 MB, checked against its release's
+  SHA256SUMS) and kept in the cache; the database stays on Firebird 4 for
+  every command, and `upgrade-db` moves it to Firebird 5. `minibird fetch 4`
+  downloads it ahead of time (`--file` for an archive you have), `minibird
+  versions` lists the Firebird versions minibird runs, and `prune` keeps the
+  download. Linux and Windows only: Firebird 4 has no macOS release.
 
 ## v0.4.12 — 2026-12-26
 

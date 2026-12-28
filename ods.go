@@ -104,10 +104,14 @@ func (db *DB) checkODS() error {
 		switch {
 		case ods.Major < eng.Major:
 			return fmt.Errorf("%w: %s is from %s (ODS %s) and this minibird has Firebird %s (ODS %s): run \"minibird upgrade-db %s\"",
-				errODS, filepath.Base(path), ods.Firebird(), ods, firebirdVersion, eng, db.Dir)
+				errODS, filepath.Base(path), ods.Firebird(), ods, db.fb, eng, db.Dir)
 		case ods.Major > eng.Major:
 			return fmt.Errorf("%w: %s is from %s (ODS %s), newer than this minibird's Firebird %s (ODS %s): use a newer minibird",
-				errODS, filepath.Base(path), ods.Firebird(), ods, firebirdVersion, eng)
+				errODS, filepath.Base(path), ods.Firebird(), ods, db.fb, eng)
+		case eng.Less(ods):
+			// Firebird 4 (ODS 13.0) can't open Firebird 5's files (13.1).
+			return fmt.Errorf("%w: %s has ODS %s, newer than Firebird %s's (ODS %s), the engine minibird.json names",
+				errODS, filepath.Base(path), ods, db.fb, eng)
 		}
 	}
 	return nil
