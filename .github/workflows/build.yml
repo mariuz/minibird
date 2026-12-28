@@ -60,7 +60,8 @@ jobs:
       - name: Firebird 4 runtime
         # The archive "minibird fetch 4" downloads (published by the
         # firebird-runtimes job); the e2e test runs Firebird 4 with it.
-        if: ${{ !startsWith(matrix.target, 'macos') }}
+        # Firebird 4 was released for these two only.
+        if: matrix.target == 'linux-x64' || matrix.target == 'windows-x64'
         run: |
           v=$(scripts/engine-version.sh 4)
           FB_VERSION="${v%.*}" FB_BUILD="${v##*.}" RUNTIME_OUT=fb4 scripts/fetch-runtime.sh ${{ matrix.target }}
@@ -84,7 +85,7 @@ jobs:
           name: ${{ env.OUT }}
           path: ${{ env.OUT }}
       - uses: actions/upload-artifact@v7
-        if: ${{ !startsWith(matrix.target, 'macos') }}
+        if: matrix.target == 'linux-x64' || matrix.target == 'windows-x64'
         with:
           name: firebird4-runtime-${{ matrix.target }}
           path: runtime-${{ matrix.target }}.tar.zst
@@ -265,7 +266,7 @@ jobs:
           name: Firebird ${{ steps.tag.outputs.version }} for minibird
           make_latest: 'false'
           body: |
-            The Firebird ${{ steps.tag.outputs.version }} runtimes that `minibird fetch 4` and `minibird init --firebird 4` download: the official Firebird release for each platform, packed the way minibird packs its built-in Firebird. Firebird 4 has no macOS release.
+            The Firebird ${{ steps.tag.outputs.version }} runtimes that `minibird fetch 4` and `minibird init --firebird 4` download: the official Firebird release for each platform, packed the way minibird packs its built-in Firebird. Firebird 4 was released for Linux x64 and Windows x64 only.
 
             This is not a minibird release: install minibird from the latest `v*` release.
           files: |

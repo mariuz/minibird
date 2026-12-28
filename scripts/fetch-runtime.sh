@@ -30,12 +30,12 @@ HERE="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$(mkdir -p "${RUNTIME_OUT:-$HERE/runtime}" && cd "${RUNTIME_OUT:-$HERE/runtime}" && pwd)"
 WORK="$HERE/build/$TARGET-$FB_VERSION"
 NAME="Firebird-$FB_VERSION.$FB_BUILD-0-$TARGET"
-# Firebird 4 named its packages by architecture and had no macOS release.
+# Firebird 4 named its packages by architecture and had no macOS or Linux
+# arm64 release (its .arm64.tar.gz is the Android build).
 case "$FB_VERSION" in
   4.*)
     case "$TARGET" in
       linux-x64)   NAME="Firebird-$FB_VERSION.$FB_BUILD-0.amd64" ;;
-      linux-arm64) NAME="Firebird-$FB_VERSION.$FB_BUILD-0.arm64" ;;
       windows-x64) NAME="Firebird-$FB_VERSION.$FB_BUILD-0-x64" ;;
       *) echo "Firebird $FB_VERSION has no $TARGET release" >&2; exit 1 ;;
     esac ;;

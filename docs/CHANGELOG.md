@@ -18,7 +18,8 @@ Each `## vX.Y.Z` section is used as the notes of that GitHub release.
   every command, and `upgrade-db` moves it to Firebird 5. `minibird fetch 4`
   downloads it ahead of time (`--file` for an archive you have), `minibird
   versions` lists the Firebird versions minibird runs, and `prune` keeps the
-  download. Linux and Windows only: Firebird 4 has no macOS release.
+  download. Linux x64 and Windows x64 only: Firebird 4 was released for no
+  other platform minibird supports.
 
 ## v0.4.12 — 2026-12-26
 

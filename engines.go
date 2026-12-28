@@ -26,10 +26,11 @@ type engine struct {
 }
 
 // engines are the downloadable ones, by major version. Firebird 4 had no
-// macOS release. CI reads the versions from the lines below to pack and
-// publish their runtimes: keep each on one line.
+// macOS or Linux arm64 release (its arm64 package is for Android). CI
+// reads the versions from the lines below to pack and publish their
+// runtimes: keep each on one line.
 var engines = map[int]engine{
-	4: {Version: "4.0.6.3221", Platforms: []string{"linux-x64", "linux-arm64", "windows-x64"}},
+	4: {Version: "4.0.6.3221", Platforms: []string{"linux-x64", "windows-x64"}},
 }
 
 func (e engine) tag() string    { return "firebird-" + e.Version }

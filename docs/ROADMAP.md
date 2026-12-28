@@ -74,7 +74,7 @@ Firebird 5 database) are in place. When Firebird 6.0 is released:
 
 | Item | Release |
 |---|---|
-| `init --firebird 4`, `fetch`, `versions`: Firebird 4 databases (Linux, Windows) | next |
+| `init --firebird 4`, `fetch`, `versions`: Firebird 4 databases (Linux x64, Windows x64) | next |
 | `FIREBIRD_USER` / `FIREBIRD_PASSWORD` / `FIREBIRD_ROOT_PASSWORD`, page size and charset at `init` | next |
 | `status`: clients, exit codes 0 / 3 / 4 | v0.4.12 |
 | `minibird clone`: copy a running database with nbackup | v0.4.11 |

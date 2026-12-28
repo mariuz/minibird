@@ -370,7 +370,8 @@ set -e
 check "$out" "needs FIREBIRD_PASSWORD" "FIREBIRD_USER without FIREBIRD_PASSWORD is refused"
 
 # Firebird 4 databases, with a runtime archive CI packed for this platform
-# (MINIBIRD_FB4_ARCHIVE; Firebird 4 has no macOS release).
+# (MINIBIRD_FB4_ARCHIVE; Firebird 4 was released for Linux x64 and Windows
+# x64 only).
 if [ -n "${MINIBIRD_FB4_ARCHIVE:-}" ]; then
   out=$("$B" fetch --file "$MINIBIRD_FB4_ARCHIVE" 4 2>&1) || fail "fetch Firebird 4 from a file"
   check "$("$B" versions 2>&1)" "4.0.* downloaded" "versions lists the downloaded Firebird 4"

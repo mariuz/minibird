@@ -505,8 +505,9 @@ downloads it when a command first needs it. `minibird upgrade-db` moves the
 database to Firebird 5 (ODS 13.0 to 13.1, in place), after which it no
 longer opens with Firebird 4.
 
-Firebird 4 has releases for Linux (x64, arm64) and Windows x64; Firebird
-never released it for macOS, so there it's refused.
+Firebird 4 was released for Linux x64 and Windows x64 only (its arm64
+package is for Android, and there's no macOS one), so on other systems
+`--firebird 4` is refused.
 
 ### Copying a database: `clone`
 
