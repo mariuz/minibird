@@ -104,7 +104,7 @@ func openDB(path string, create, withData bool, settings *newDBSettings) (*DB, e
 	switch {
 	case err == nil:
 		// The engine that made it (Firebird 4 databases keep Firebird 4).
-		if db.rt, db.fb, err = engineRuntime(db.Cfg.Firebird); err != nil {
+		if db.rt, db.fb, err = engineRuntime(db.Cfg.Firebird, true); err != nil {
 			return nil, fmt.Errorf("%s: %w", path, err)
 		}
 		return db, nil
@@ -123,7 +123,7 @@ func openDB(path string, create, withData bool, settings *newDBSettings) (*DB, e
 	} else if s, err = firebirdEnv(); err != nil {
 		return nil, err
 	}
-	if db.rt, db.fb, err = engineRuntime(strconv.Itoa(s.Engine)); err != nil {
+	if db.rt, db.fb, err = engineRuntime(strconv.Itoa(s.Engine), false); err != nil {
 		return nil, err
 	}
 	return db, db.initialize(withData, s)

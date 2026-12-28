@@ -91,9 +91,17 @@ func engineMajors() []int {
 
 // engineRuntime returns the runtime directory and full version for a
 // database made with Firebird version (minibird.json's "firebird"),
-// downloading a missing engine (with a note on stderr).
-func engineRuntime(version string) (dir, full string, err error) {
-	e, builtin, err := engineFor(majorOf(version))
+// downloading a missing engine (with a note on stderr). An existing
+// database from a Firebird this minibird has no download for gets the
+// built-in engine, whose ODS check then says what to do (upgrade-db, or a
+// newer minibird); a known engine without a release here is an error, so a
+// Firebird 4 file is never opened, and upgraded, by Firebird 5 unasked.
+func engineRuntime(version string, existing bool) (dir, full string, err error) {
+	major := majorOf(version)
+	if _, known := engines[major]; existing && !known {
+		major = 0
+	}
+	e, builtin, err := engineFor(major)
 	if err != nil {
 		return "", "", err
 	}

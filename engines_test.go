@@ -145,3 +145,26 @@ func TestMirrorDir(t *testing.T) {
 		t.Errorf("udr/x.so = %q", b)
 	}
 }
+
+func TestEngineRuntimeExisting(t *testing.T) {
+	t.Setenv("MINIBIRD_CACHE", t.TempDir())
+	// A database from a Firebird with no download (Firebird 5 under a
+	// Firebird 6 minibird, or a newer one): the built-in engine, so the ODS
+	// check can ask for upgrade-db.
+	for _, v := range []string{"3.0.12.33787", "99.0.0.1"} {
+		_, full, err := engineRuntime(v, true)
+		if err != nil || full != firebirdVersion {
+			t.Errorf("existing %s: %s, %v; want the built-in engine", v, full, err)
+		}
+		if _, _, err := engineRuntime(v, false); err == nil {
+			t.Errorf("new %s: no error", v)
+		}
+	}
+	// A known engine with no release here stays an error.
+	saved := engines[4]
+	defer func() { engines[4] = saved }()
+	engines[4] = engine{Version: saved.Version, Platforms: []string{"nowhere"}}
+	if _, _, err := engineRuntime(saved.Version, true); err == nil || !strings.Contains(err.Error(), "no release for") {
+		t.Errorf("Firebird 4 here without a release: %v", err)
+	}
+}
