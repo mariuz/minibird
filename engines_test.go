@@ -148,6 +148,12 @@ func TestMirrorDir(t *testing.T) {
 
 func TestEngineRuntimeExisting(t *testing.T) {
 	t.Setenv("MINIBIRD_CACHE", t.TempDir())
+	// Before the cache is removed: Windows can't delete a locked file.
+	t.Cleanup(func() {
+		for dir := range heldRuntimes {
+			releaseRuntime(dir)
+		}
+	})
 	// A database from a Firebird with no download (Firebird 5 under a
 	// Firebird 6 minibird, or a newer one): the built-in engine, so the ODS
 	// check can ask for upgrade-db.
