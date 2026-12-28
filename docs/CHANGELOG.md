@@ -2,7 +2,10 @@
 
 Each `## vX.Y.Z` section is used as the notes of that GitHub release.
 
-## Unreleased
+## v0.4.13 — 2026-12-28
+
+Databases on Firebird 4, and the Docker image's variables to choose a new
+database's user, password, page size and character set.
 
 ### New
 
