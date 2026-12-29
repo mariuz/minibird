@@ -137,7 +137,7 @@ jobs:
           "$B" run app.fbdb -- python examples/python/app.py | tee py.out
           "$B" run app.fbdb -- node examples/node/app.js | tee node.out
           "$B" run --embedded app.fbdb -- python examples/python/app.py | tee py-embedded.out
-          # The same from a shell, without minibird around (no library path).
+          # The same from a shell, without minibird around.
           (eval "$("$B" env --embedded --format sh app.fbdb)" && python examples/python/app.py) | tee py-env-embedded.out
           grep -q "hello from Go (cipher: ChaCha" go.out
           grep -q "hello from Python (cipher: ChaCha" py.out

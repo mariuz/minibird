@@ -649,7 +649,8 @@ protocol, such as the Go and Node.js ones above, need a server: plain
 server first.
 
 To work from a shell instead, `env --embedded` prints the same variables
-(without the library search path, which Firebird's libraries don't need):
+(the library search path only on macOS, `DYLD_LIBRARY_PATH`, where Firebird
+needs it to find ICU; on Linux and Windows its libraries find each other):
 
 ```bash
 eval "$(minibird env --embedded app.fbdb)"

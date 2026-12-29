@@ -23,6 +23,8 @@ const (
 	libDir         = "" // the DLLs are next to the programs
 	clientLib      = "fbclient.dll"
 	utf8LocaleName = ""
+	// The DLLs are found next to fbclient.dll.
+	embeddedNeedsLibPath = false
 )
 
 // rootEntries are linked (directories, as junctions) or copied (files) from

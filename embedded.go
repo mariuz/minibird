@@ -41,12 +41,19 @@ func (db *DB) embeddedOwnVars() []string {
 }
 
 // embeddedShellVars are what "env --embedded" prints: run --embedded's
-// variables without the library search path, which Firebird's libraries
-// don't need (they find each other: RPATH on Linux, @loader_path on macOS,
-// the DLL's own directory on Windows) and which would change every program
-// started from that shell.
+// variables. The library search path, which would change every program
+// started from that shell, only where Firebird needs it (macOS, for ICU);
+// on Linux and Windows the libraries find each other.
 func (db *DB) embeddedShellVars() []string {
-	return append(db.firebirdVars(), db.embeddedOwnVars()...)
+	vars := append(db.firebirdVars(), db.embeddedOwnVars()...)
+	if embeddedNeedsLibPath {
+		lib := filepath.Join(db.rt, libDir)
+		if old := os.Getenv(libPathVar); old != "" {
+			lib += string(os.PathListSeparator) + old
+		}
+		vars = append(vars, libPathVar+"="+lib)
+	}
+	return vars
 }
 
 // envEmbedded prepares the database for programs that open it themselves
