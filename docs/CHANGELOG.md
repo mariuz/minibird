@@ -2,7 +2,10 @@
 
 Each `## vX.Y.Z` section is used as the notes of that GitHub release.
 
-## Unreleased
+## v0.4.14 — 2026-12-29
+
+`env --embedded`: a shell's programs open the database themselves, without a
+server.
 
 ### New
 
