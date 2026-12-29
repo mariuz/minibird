@@ -12,23 +12,23 @@ class Minibird < Formula
 
   on_macos do
     on_arm do
-      url "https://github.com/mariuz/minibird/releases/download/v0.4.13/minibird-macos-arm64"
-      sha256 "89d7d74e58129d47c4e4f82913337f9f8019594fbccaa73a0a2753c70fd64810"
+      url "https://github.com/mariuz/minibird/releases/download/v0.4.14/minibird-macos-arm64"
+      sha256 "a30e14527b9f38ea582b2a254e87bfd073a2a120011c3b65c8a581a8eb018dbe"
     end
     on_intel do
-      url "https://github.com/mariuz/minibird/releases/download/v0.4.13/minibird-macos-x64"
-      sha256 "ccdb98ba8a52012b713052174d17203c90e94c0e5c7087d6c8cc7338919b2b0c"
+      url "https://github.com/mariuz/minibird/releases/download/v0.4.14/minibird-macos-x64"
+      sha256 "90612273deb0e6673abe269040acc34c9f5eb56532863a7d46eead5e26346eab"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/mariuz/minibird/releases/download/v0.4.13/minibird-linux-arm64"
-      sha256 "fb4514485499e828d467800a06b413e90bac8b37245b9f8327fd028bb4c52883"
+      url "https://github.com/mariuz/minibird/releases/download/v0.4.14/minibird-linux-arm64"
+      sha256 "b0ba3016a614c6a47f53a784d5828f3c65c90e2b901f17e666330b4f74282d98"
     end
     on_intel do
-      url "https://github.com/mariuz/minibird/releases/download/v0.4.13/minibird-linux-x64"
-      sha256 "b58cccf7f81120cf67ce241e6080c0012acac5bb46f174d5077591f14ba4d130"
+      url "https://github.com/mariuz/minibird/releases/download/v0.4.14/minibird-linux-x64"
+      sha256 "fdc01ff32d082bd2e247de5f79002ef65e93b141ec4b37b7e8e15fdff3762e4d"
     end
   end
 
