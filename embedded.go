@@ -23,13 +23,55 @@ var embeddedVarNames = []string{"FIREBIRD_DSN", "FIREBIRD_DATABASE", "MINIBIRD_C
 func (db *DB) embeddedEnv() []string {
 	// db.Env() sets FIREBIRD, the lock and temp directories, ISC_USER and
 	// ISC_PASSWORD; a server's variables from the caller's environment go.
-	env := withoutVars(db.Env(), append([]string{"DATABASE_URL", "FIREBIRD_HOST", "FIREBIRD_PORT"}, embeddedVarNames...)...)
-	return append(env,
-		"FIREBIRD_DSN="+db.DataPath(),
-		"FIREBIRD_DATABASE="+db.DataPath(),
-		"MINIBIRD_CLIENT_LIB="+filepath.Join(db.rt, clientLib),
+	env := withoutVars(db.Env(), append(serverVarNames, embeddedVarNames...)...)
+	return append(env, db.embeddedOwnVars()...)
+}
+
+// serverVarNames are a server's connection variables, which embedded
+// programs don't get.
+var serverVarNames = []string{"DATABASE_URL", "FIREBIRD_HOST", "FIREBIRD_PORT"}
+
+func (db *DB) embeddedOwnVars() []string {
+	return []string{
+		"FIREBIRD_DSN=" + db.DataPath(),
+		"FIREBIRD_DATABASE=" + db.DataPath(),
+		"MINIBIRD_CLIENT_LIB=" + filepath.Join(db.rt, clientLib),
 		"MINIBIRD_EMBEDDED=1",
-	)
+	}
+}
+
+// embeddedShellVars are what "env --embedded" prints: run --embedded's
+// variables without the library search path, which Firebird's libraries
+// don't need (they find each other: RPATH on Linux, @loader_path on macOS,
+// the DLL's own directory on Windows) and which would change every program
+// started from that shell.
+func (db *DB) embeddedShellVars() []string {
+	return append(db.firebirdVars(), db.embeddedOwnVars()...)
+}
+
+// envEmbedded prepares the database for programs that open it themselves
+// and returns their variables, for "env --embedded". Unlike run --embedded,
+// nothing holds the database afterwards: Firebird itself refuses a second
+// process (a server, another program) while one has the file open.
+func envEmbedded(path string) ([]string, error) {
+	db, err := OpenDB(path, false, true)
+	if err != nil {
+		return nil, err
+	}
+	if err := db.Lock(); err != nil {
+		if errors.Is(err, errInUse) {
+			if si, _ := db.RunningServer(); si != nil {
+				return nil, fmt.Errorf("%s has a running server: use \"minibird env %s\" for its connection settings", path, path)
+			}
+			return nil, fmt.Errorf("%s is in use by another minibird command: --embedded needs the database to itself", path)
+		}
+		return nil, err
+	}
+	defer db.Unlock()
+	if err := db.prepareRoot(db.Cfg.Port, Listen{}); err != nil {
+		return nil, err
+	}
+	return db.embeddedShellVars(), nil
 }
 
 // EmbeddedInfo is run/embedded.json, written while "run --embedded" has the

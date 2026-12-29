@@ -27,7 +27,6 @@ it over TCP).
 
 | Item | Size | What |
 |---|---|---|
-| `minibird env --embedded` | Small | The `run --embedded` variables for a shell, as `env` gives a server's. |
 | `minibird trace` | Medium | Live SQL statements with their timings through `fbtracemgr` and a ready-made trace configuration, for debugging an app. |
 | `minibird replica` | Large | Firebird 4+ replication keeps a read-only copy up to date, in another `.fbdb` or on another machine. No other single-file database ships with this. |
 | Browser demo with firebird-wasm | Medium | Firebird compiled to WebAssembly runs in the browser: a demo page where visitors try minibird's SQL without installing anything, like minipg's in-browser demo. Needs firebird-wasm's build and a page on GitHub Pages. |
@@ -74,6 +73,7 @@ Firebird 5 database) are in place. When Firebird 6.0 is released:
 
 | Item | Release |
 |---|---|
+| `minibird env --embedded`: run --embedded's variables for a shell | next |
 | `init --firebird 4`, `fetch`, `versions`: Firebird 4 databases (Linux x64, Windows x64) | v0.4.13 |
 | `FIREBIRD_USER` / `FIREBIRD_PASSWORD` / `FIREBIRD_ROOT_PASSWORD`, page size and charset at `init` | v0.4.13 |
 | `status`: clients, exit codes 0 / 3 / 4 | v0.4.12 |

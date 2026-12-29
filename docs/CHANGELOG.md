@@ -2,6 +2,15 @@
 
 Each `## vX.Y.Z` section is used as the notes of that GitHub release.
 
+## Unreleased
+
+### New
+
+- **`minibird env --embedded`** prints `run --embedded`'s variables for a
+  shell (`sh`, `powershell`, `cmd`, `dotenv`), so programs started from it
+  open the database themselves, without a server; it clears a server's
+  `DATABASE_URL`, `FIREBIRD_HOST` and `FIREBIRD_PORT`.
+
 ## v0.4.13 — 2026-12-28
 
 Databases on Firebird 4, and the Docker image's variables to choose a new

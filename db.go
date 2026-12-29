@@ -431,14 +431,19 @@ func (db *DB) Env() []string {
 		// isql's line reader drops non-ASCII bytes in the C locale.
 		env = append(withoutVars(env, "LC_ALL", "LC_CTYPE"), "LC_CTYPE="+utf8LocaleName)
 	}
-	return append(env,
-		"FIREBIRD="+db.rootDir(),
-		"FIREBIRD_LOCK="+db.lockDir(),
-		"FIREBIRD_TMP="+filepath.Join(db.runDir(), "tmp"),
-		libPathVar+"="+lib,
-		"ISC_USER="+db.Cfg.User,
-		"ISC_PASSWORD="+db.Cfg.Password,
-	)
+	return append(append(env, libPathVar+"="+lib), db.firebirdVars()...)
+}
+
+// firebirdVars point Firebird's client library at this database's root,
+// lock and temp directories, logged in as its user.
+func (db *DB) firebirdVars() []string {
+	return []string{
+		"FIREBIRD=" + db.rootDir(),
+		"FIREBIRD_LOCK=" + db.lockDir(),
+		"FIREBIRD_TMP=" + filepath.Join(db.runDir(), "tmp"),
+		"ISC_USER=" + db.Cfg.User,
+		"ISC_PASSWORD=" + db.Cfg.Password,
+	}
 }
 
 // utf8Locale reports whether the effective character type locale is UTF-8.

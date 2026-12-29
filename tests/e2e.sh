@@ -369,6 +369,33 @@ set -e
 [ "$code" != 0 ] && [ ! -e bob.fbdb ] || { echo "FAIL: FIREBIRD_USER without a password was accepted"; exit 1; }
 check "$out" "needs FIREBIRD_PASSWORD" "FIREBIRD_USER without FIREBIRD_PASSWORD is refused"
 
+# env --embedded: a shell's programs open the database without a server
+# (Firebird's own isql here, found next to the client library).
+"$B" init shell.fbdb >/dev/null
+echo "create table s (x int); commit; insert into s values (7); commit;" | "$B" shell.fbdb -q >/dev/null 2>&1
+out=$("$B" env --embedded --format sh shell.fbdb 2>&1) || fail "env --embedded"
+check "$out" "^unset DATABASE_URL" "env --embedded clears a server's variables"
+check "$out" "MINIBIRD_EMBEDDED='1'" "env --embedded sets run --embedded's variables"
+out=$(
+  export DATABASE_URL=stale
+  eval "$("$B" env --embedded --format sh shell.fbdb)"
+  # The library's directory; on Windows its path has \ as well as /.
+  libdir=$(printf '%s' "$MINIBIRD_CLIENT_LIB" | sed 's#[/\\][^/\\]*$##')
+  if [ "$WINDOWS" = 1 ]; then ISQL="$libdir/isql.exe"; else ISQL="$libdir/../bin/isql"; fi
+  echo "url=[${DATABASE_URL:-}]"
+  echo "select x from s;" | "$ISQL" -q "$FIREBIRD_DATABASE" 2>&1
+) || fail "a shell program opens the database with env --embedded"
+check "$out" "url=\[\]" "the stale DATABASE_URL is gone"
+check "$out" " 7" "a shell program reads the database embedded"
+"$B" serve --detach shell.fbdb >/dev/null || fail "serve shell.fbdb"
+set +e
+out=$("$B" env --embedded shell.fbdb 2>&1)
+code=$?
+set -e
+"$B" stop shell.fbdb >/dev/null
+[ "$code" = 1 ] || { echo "FAIL: env --embedded with a server running exited $code"; echo "$out"; exit 1; }
+check "$out" "has a running server: use \"minibird env" "env --embedded refuses while a server runs"
+
 # Firebird 4 databases, with a runtime archive CI packed for this platform
 # (MINIBIRD_FB4_ARCHIVE; Firebird 4 was released for Linux x64 and Windows
 # x64 only).

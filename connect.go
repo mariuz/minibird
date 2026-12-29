@@ -96,17 +96,33 @@ func cmdEnv(args []string) (int, error) {
 		def = "powershell"
 	}
 	format := fs.String("format", def, "sh, powershell, cmd or dotenv")
+	embedded := fs.Bool("embedded", false, "the variables of run --embedded: programs open the database themselves, without a server")
 	if err := fs.Parse(args); err != nil {
 		return 2, err
 	}
 	args = fs.Args()
-	if err := needArgs(args, 1, "env [--format sh|powershell|cmd|dotenv] <db.fbdb>"); err != nil {
+	if err := needArgs(args, 1, "env [--embedded] [--format sh|powershell|cmd|dotenv] <db.fbdb>"); err != nil {
 		return 2, err
 	}
 	switch *format {
 	case "sh", "powershell", "cmd", "dotenv":
 	default:
 		return 2, fmt.Errorf("unknown --format %q: sh, powershell, cmd or dotenv", *format)
+	}
+	if *embedded {
+		vars, err := envEmbedded(args[0])
+		if err != nil {
+			return 1, err
+		}
+		// A server's variables from an earlier "minibird env" would send
+		// programs to a server that isn't there.
+		if err := writeUnset(os.Stdout, *format, serverVarNames); err != nil {
+			return 1, err
+		}
+		if err := writeEnv(os.Stdout, *format, vars); err != nil {
+			return 1, err
+		}
+		return 0, nil
 	}
 	db, si, err := runningServer(args[0])
 	if err != nil {
@@ -116,6 +132,28 @@ func cmdEnv(args []string) (int, error) {
 		return 1, err
 	}
 	return 0, nil
+}
+
+// writeUnset prints how the given shell removes variables (dotenv files
+// can't: nothing).
+func writeUnset(w io.Writer, format string, names []string) error {
+	for _, name := range names {
+		var line string
+		switch format {
+		case "sh":
+			line = "unset " + name
+		case "powershell":
+			line = "Remove-Item Env:" + name + " -ErrorAction SilentlyContinue"
+		case "cmd":
+			line = `set "` + name + `="`
+		default:
+			continue
+		}
+		if _, err := fmt.Fprintln(w, line); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // writeEnv prints NAME=value pairs as the given shell sets them.

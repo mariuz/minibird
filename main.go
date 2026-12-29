@@ -53,9 +53,11 @@ Usage:
   minibird status <db.fbdb>                show whether a server is running, and
                                           its clients (exit 0; 3: no server)
   minibird url <db.fbdb>                   print the running server's DATABASE_URL
-  minibird env [--format sh|powershell|cmd|dotenv] <db.fbdb>
+  minibird env [--embedded] [--format sh|powershell|cmd|dotenv] <db.fbdb>
                                           print the running server's connection
-                                          settings: eval "$(minibird env app.fbdb)"
+                                          settings: eval "$(minibird env app.fbdb)";
+                                          --embedded: run --embedded's, for
+                                          programs that open the database themselves
   minibird passwd [--stdin] <db.fbdb>      give the database's user a new password
                                           (random, or read from standard input)
   minibird upgrade-db [--check] [--force] [--from old-minibird] <db.fbdb>

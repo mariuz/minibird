@@ -61,3 +61,18 @@ func TestLastLines(t *testing.T) {
 		t.Errorf("lastLines of nothing = %q", got)
 	}
 }
+
+func TestWriteUnset(t *testing.T) {
+	cases := map[string]string{
+		"sh":         "unset A\n",
+		"powershell": "Remove-Item Env:A -ErrorAction SilentlyContinue\n",
+		"cmd":        "set \"A=\"\n",
+		"dotenv":     "",
+	}
+	for format, want := range cases {
+		var b strings.Builder
+		if err := writeUnset(&b, format, []string{"A"}); err != nil || b.String() != want {
+			t.Errorf("writeUnset(%s) = %q, %v; want %q", format, b.String(), err, want)
+		}
+	}
+}

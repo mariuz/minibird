@@ -285,8 +285,9 @@ minibird tool <db.fbdb> <program> [args] gbak, gfix, gstat, nbackup, isql,
                                         fbsvcmgr, fbtracemgr; "@db" = the database
 minibird status <db.fbdb>
 minibird url <db.fbdb>                   the running server's DATABASE_URL
-minibird env [--format sh|powershell|cmd|dotenv] <db.fbdb>
+minibird env [--embedded] [--format sh|powershell|cmd|dotenv] <db.fbdb>
                                         the running server's connection settings
+                                        (--embedded: run --embedded's)
 minibird passwd [--stdin] <db.fbdb>      give the database's user a new password
 minibird version
 minibird versions                        the Firebird versions minibird runs
@@ -646,6 +647,22 @@ Free Pascal, Jaybird's native mode. Drivers that only speak the network
 protocol, such as the Go and Node.js ones above, need a server: plain
 `minibird run`. A database in use (a server running, say) is refused: stop the
 server first.
+
+To work from a shell instead, `env --embedded` prints the same variables
+(without the library search path, which Firebird's libraries don't need):
+
+```bash
+eval "$(minibird env --embedded app.fbdb)"
+python examples/python/app.py               # opens data.fdb itself
+```
+
+It also clears `DATABASE_URL`, `FIREBIRD_HOST` and `FIREBIRD_PORT`, which an
+earlier `minibird env` may have set. Nothing holds the database once it has
+printed, as `run --embedded` does: while one of the shell's programs has it
+open, Firebird itself refuses everyone else, a server's clients and other
+`minibird` commands included ("Database already opened with engine
+instance, incompatible with current"), and the other way round. With a
+server running, it's refused: use `minibird env`.
 
 ### Connecting from a shell or another tool
 
